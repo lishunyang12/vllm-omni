@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hy-Nomas validation videos</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #101615;
+      color: #edf5f2;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(calc(100% - 2rem), 72rem); margin: 0 auto; padding: 3rem 0 4rem; }
+    h1 { margin: 0; font-size: clamp(1.8rem, 4vw, 3.4rem); letter-spacing: -.04em; }
+    header p, figcaption p { color: #b3c6bf; }
+    header p { margin: .65rem 0 1.25rem; }
+    nav { display: flex; flex-wrap: wrap; gap: .5rem; }
+    nav a { padding: .4rem .85rem; border: 1px solid #37584f; border-radius: .5rem; }
+    a { color: #a3e9ce; text-underline-offset: .2em; }
+    a:focus-visible, video:focus-visible { outline: 2px solid #a3e9ce; outline-offset: 4px; }
+    section { margin-top: 2.75rem; }
+    section, figure { scroll-margin-top: .85rem; }
+    .section-heading {
+      display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 1rem; row-gap: .2rem;
+      margin-bottom: .9rem;
+    }
+    .section-heading h2 { margin: 0; font-size: clamp(1.2rem, 2.5vw, 1.55rem); }
+    .section-heading a { font-size: .9rem; }
+    .clips {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 23rem));
+      gap: 1rem;
+    }
+    figure {
+      margin: 0; background: #1a2421; border: 1px solid #344640; border-radius: .75rem;
+      overflow: hidden;
+    }
+    figure:target { outline: 2px solid #a3e9ce; outline-offset: 3px; }
+    video { width: 100%; height: auto; display: block; background: #050806; }
+    figcaption { padding: .75rem 1rem 1rem; }
+    figcaption h3 { margin: 0; font-size: 1rem; }
+    figcaption p { margin: .25rem 0 .55rem; font-size: .85rem; }
+    figcaption a { font-size: .85rem; }
+    footer { margin-top: 2.75rem; padding-top: 1rem; border-top: 1px solid #344640; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Hy-Nomas validation videos</h1>
+      <p>Independent H200 test captures · H.264 at 24 fps</p>
+      <nav aria-label="Pull request videos"><a href="#pr-10317">C2</a> <a href="#pr-11432">C6</a> <a href="#pr-11425">D3</a> <a href="#pr-11468">C7</a></nav>
+    </header>
+      <section id="pr-10317" aria-labelledby="title-10317">
+        <div class="section-heading">
+          <h2 id="title-10317">C2 · History sampling</h2>
+          <a href="https://github.com/vllm-project/vllm-omni/pull/10317">PR #10317</a>
+        </div>
+        <div class="clips">
+        <figure id="c2-uniform">
+          <video controls playsinline preload="none" width="640" height="384"
+                 poster="posters/c2-uniform.jpg" aria-label="Uniform">
+            <source src="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c2-uniform.mp4" type="video/mp4">
+          </video>
+          <figcaption>
+            <h3>Uniform</h3>
+            <p>640 × 384 · 2:04.54</p>
+            <a href="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c2-uniform.mp4" aria-label="Download Uniform MP4">Download MP4</a>
+          </figcaption>
+        </figure>
+        <figure id="c2-recent_mix_uniform">
+          <video controls playsinline preload="none" width="640" height="384"
+                 poster="posters/c2-recent_mix_uniform.jpg" aria-label="Recent mix uniform">
+            <source src="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c2-recent_mix_uniform.mp4" type="video/mp4">
+          </video>
+          <figcaption>
+            <h3>Recent mix uniform</h3>
+            <p>640 × 384 · 2:04.54</p>
+            <a href="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c2-recent_mix_uniform.mp4" aria-label="Download Recent mix uniform MP4">Download MP4</a>
+          </figcaption>
+        </figure>
+        <figure id="c2-temporal_context">
+          <video controls playsinline preload="none" width="640" height="384"
+                 poster="posters/c2-temporal_context.jpg" aria-label="Temporal context">
+            <source src="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c2-temporal_context.mp4" type="video/mp4">
+          </video>
+          <figcaption>
+            <h3>Temporal context</h3>
+            <p>640 × 384 · 2:04.54</p>
+            <a href="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c2-temporal_context.mp4" aria-label="Download Temporal context MP4">Download MP4</a>
+          </figcaption>
+        </figure>
+        </div>
+      </section>
+      <section id="pr-11432" aria-labelledby="title-11432">
+        <div class="section-heading">
+          <h2 id="title-11432">C6 · FP8 and CPU offload</h2>
+          <a href="https://github.com/vllm-project/vllm-omni/pull/11432">PR #11432</a>
+        </div>
+        <div class="clips">
+        <figure id="c6-fp8-offload">
+          <video controls playsinline preload="none" width="640" height="384"
+                 poster="posters/c6-fp8-offload.jpg" aria-label="640 × 384 rollout">
+            <source src="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c6-fp8-offload.mp4" type="video/mp4">
+          </video>
+          <figcaption>
+            <h3>640 × 384 rollout</h3>
+            <p>640 × 384 · 2:00.04</p>
+            <a href="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c6-fp8-offload.mp4" aria-label="Download 640 × 384 rollout MP4">Download MP4</a>
+          </figcaption>
+        </figure>
+        <figure id="c6-1280x704-fp8-offload">
+          <video controls playsinline preload="none" width="1280" height="704"
+                 poster="posters/c6-1280x704-fp8-offload.jpg" aria-label="1280 × 704 rollout">
+            <source src="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c6-1280x704-fp8-offload.mp4" type="video/mp4">
+          </video>
+          <figcaption>
+            <h3>1280 × 704 rollout</h3>
+            <p>1280 × 704 · 2:00.04</p>
+            <a href="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c6-1280x704-fp8-offload.mp4" aria-label="Download 1280 × 704 rollout MP4">Download MP4</a>
+          </figcaption>
+        </figure>
+        </div>
+      </section>
+      <section id="pr-11425" aria-labelledby="title-11425">
+        <div class="section-heading">
+          <h2 id="title-11425">D3 · Camera controls</h2>
+          <a href="https://github.com/vllm-project/vllm-omni/pull/11425">PR #11425</a>
+        </div>
+        <div class="clips">
+        <figure id="d3-camera-controls">
+          <video controls playsinline preload="none" width="640" height="384"
+                 poster="posters/d3-camera-controls.jpg" aria-label="Camera burst and release">
+            <source src="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/d3-camera-controls.mp4" type="video/mp4">
+          </video>
+          <figcaption>
+            <h3>Camera burst and release</h3>
+            <p>640 × 384 · 0:24.04</p>
+            <a href="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/d3-camera-controls.mp4" aria-label="Download Camera burst and release MP4">Download MP4</a>
+          </figcaption>
+        </figure>
+        </div>
+      </section>
+      <section id="pr-11468" aria-labelledby="title-11468">
+        <div class="section-heading">
+          <h2 id="title-11468">C7 · Timeline undo and replay</h2>
+          <a href="https://github.com/vllm-project/vllm-omni/pull/11468">PR #11468</a>
+        </div>
+        <div class="clips">
+        <figure id="c7-final-timeline">
+          <video controls playsinline preload="none" width="640" height="384"
+                 poster="posters/c7-final-timeline.jpg" aria-label="Final timeline">
+            <source src="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c7-final-timeline.mp4" type="video/mp4">
+          </video>
+          <figcaption>
+            <h3>Final timeline</h3>
+            <p>640 × 384 · 0:10.71</p>
+            <a href="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c7-final-timeline.mp4" aria-label="Download Final timeline MP4">Download MP4</a>
+          </figcaption>
+        </figure>
+        <figure id="c7-original-b">
+          <video controls playsinline preload="none" width="640" height="384"
+                 poster="posters/c7-original-b.jpg" aria-label="Segment before undo">
+            <source src="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c7-original-b.mp4" type="video/mp4">
+          </video>
+          <figcaption>
+            <h3>Segment before undo</h3>
+            <p>640 × 384 · 0:02.04</p>
+            <a href="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c7-original-b.mp4" aria-label="Download Segment before undo MP4">Download MP4</a>
+          </figcaption>
+        </figure>
+        <figure id="c7-replayed-b">
+          <video controls playsinline preload="none" width="640" height="384"
+                 poster="posters/c7-replayed-b.jpg" aria-label="Replayed segment">
+            <source src="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c7-replayed-b.mp4" type="video/mp4">
+          </video>
+          <figcaption>
+            <h3>Replayed segment</h3>
+            <p>640 × 384 · 0:02.04</p>
+            <a href="https://github.com/lishunyang12/vllm-omni/releases/download/hy-nomas-independent-validation-20261201/c7-replayed-b.mp4" aria-label="Download Replayed segment MP4">Download MP4</a>
+          </figcaption>
+        </figure>
+        </div>
+      </section>
+    <footer><a href="https://github.com/lishunyang12/vllm-omni/releases/tag/hy-nomas-independent-validation-20261201">Test data, original videos and SHA-256 checksums</a></footer>
+  </main>
+</body>
+</html>
