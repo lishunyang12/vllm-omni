@@ -1,0 +1,34 @@
+{
+  "W1": {
+    "request_s": 601.567809,
+    "sampled_gpu_peak_mib": 74107,
+    "per_gpu_peak_mib": {
+      "0": 74107,
+      "1": 72897,
+      "2": 73577,
+      "3": 72197
+    },
+    "min_samples_per_gpu": 3007,
+    "sha256": "1ae4a43c6686e7a01a5427538bc8f0b3275e95415bcb04805c35b396f8982c5e",
+    "frames": 125,
+    "video_s": 10.0,
+    "audio_stream_s": 10.0,
+    "decoded_end_skew_s": 0.0
+  },
+  "W2": {
+    "request_s": 601.522236,
+    "sampled_gpu_peak_mib": 73667,
+    "per_gpu_peak_mib": {
+      "0": 73667,
+      "1": 72897,
+      "2": 73577,
+      "3": 72197
+    },
+    "min_samples_per_gpu": 3001,
+    "sha256": "1ae4a43c6686e7a01a5427538bc8f0b3275e95415bcb04805c35b396f8982c5e",
+    "frames": 125,
+    "video_s": 10.0,
+    "audio_stream_s": 10.0,
+    "decoded_end_skew_s": 0.0
+  }
+}
