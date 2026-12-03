@@ -10,8 +10,11 @@ from dataclasses import dataclass
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from vllm_omni.diffusion.attention.backends.abstract import AttentionMetadata
+from vllm_omni.diffusion.config import get_current_diffusion_config_or_none
+from vllm_omni.diffusion.distributed.ulysses_transport import COPY_ENGINE, NCCL, select_transport
 
 from .layers import varlen_attention_with_sink
 from .parallel import (
@@ -74,6 +77,41 @@ def packed_attention_with_sink(
     )
 
 
+def _exchange_qkv_copy_engine(q, k, v, splits, group):
+    from vllm_omni.diffusion.distributed.a2a_permute import ulysses_qkv_fwd_group
+
+    padded_size = max(splits)
+    extra = padded_size - splits[group.rank]
+    if extra:
+        q, k, v = (F.pad(x, (0, 0, 0, 0, 0, extra)) for x in (q, k, v))
+    exchanged = ulysses_qkv_fwd_group(
+        q.unsqueeze(0), k.unsqueeze(0), v.unsqueeze(0), group.group.group_name, group.world_size, zero_copy=True
+    )
+    if padded_size * group.world_size == sum(splits):
+        return tuple(x.squeeze(0) for x in exchanged)
+    # Keep padding local to the exchange. Packed attention's cu_seqlens and
+    # token order describe the original, unpadded sequence.
+    return tuple(
+        torch.cat([chunk[:size] for chunk, size in zip(x.squeeze(0).split(padded_size), splits, strict=True)])
+        for x in exchanged
+    )
+
+
+def _exchange_output_copy_engine(output, splits, group):
+    from vllm_omni.diffusion.distributed.a2a_permute import ulysses_o_rev
+
+    padded_size = max(splits)
+    if padded_size * group.world_size != sum(splits):
+        output = torch.cat(
+            [
+                F.pad(chunk, (0, 0, 0, 0, 0, padded_size - size))
+                for chunk, size in zip(output.split(splits), splits, strict=True)
+            ]
+        )
+    output = ulysses_o_rev(output.unsqueeze(0), group.group.group_name, group.world_size)
+    return output.squeeze(0)[: splits[group.rank]].contiguous()
+
+
 def ulysses_packed_attention_with_sink(
     q: torch.Tensor,
     k: torch.Tensor,
@@ -84,19 +122,26 @@ def ulysses_packed_attention_with_sink(
     softcap: float = -1.0,
     sink: torch.Tensor | None = None,
     group: Magi2ParallelGroup | None = None,
+    transport: str = NCCL,
 ) -> torch.Tensor:
     """MAGI-2 attention with overlapping Ulysses CP/head exchange."""
 
     group = group or get_magi2_ulysses_group()
     if isinstance(split_sizes, torch.Tensor):
         split_sizes = [int(v) for v in split_sizes.detach().cpu().tolist()]
+    use_copy_engine = transport == COPY_ENGINE and group.world_size > 1 and sum(split_sizes) > 0
     if group.world_size > 1:
-        q, k, v = scatter_heads_gather_seqlen((q, k, v), split_sizes, group)
+        if use_copy_engine:
+            q, k, v = _exchange_qkv_copy_engine(q, k, v, split_sizes, group)
+        else:
+            q, k, v = scatter_heads_gather_seqlen((q, k, v), split_sizes, group)
         if sink is not None:
             if sink.shape[-1] % group.world_size:
                 raise ValueError("attention sink heads must divide across Ulysses ranks")
             sink = torch.chunk(sink, group.world_size, dim=-1)[group.rank].contiguous()
     output = packed_attention_with_sink(q, k, v, varlen, softcap=softcap, sink=sink)
+    if use_copy_engine:
+        return _exchange_output_copy_engine(output, split_sizes, group)
     if group.world_size > 1:
         output = scatter_seqlen_gather_heads(output.contiguous(), split_sizes, group)
         assert isinstance(output, torch.Tensor)
@@ -109,6 +154,11 @@ class Magi2PackedAttentionKernel(nn.Module):
     def __init__(self, softcap: float) -> None:
         super().__init__()
         self.softcap = softcap
+        config = get_current_diffusion_config_or_none()
+        parallel = config.parallel_config if config is not None else None
+        self._requested_transport = getattr(parallel, "ulysses_a2a_backend", NCCL)
+        self._cuda_graphs = getattr(config, "diffusion_use_graph", False)
+        self._strict_ulysses = getattr(parallel, "ulysses_mode", "strict") == "strict"
 
     def forward(
         self,
@@ -128,6 +178,16 @@ class Magi2PackedAttentionKernel(nn.Module):
             raise TypeError("magi2_split_sizes must be a list or tensor")
         if sink is not None and not isinstance(sink, torch.Tensor):
             raise TypeError("magi2_sink must be a tensor or None")
+        group = get_magi2_ulysses_group()
+        transport = NCCL
+        if query.device.type == "cuda" and group.world_size > 1:
+            transport = select_transport(
+                self._requested_transport,
+                group.group,
+                group.world_size,
+                cuda_graphs=self._cuda_graphs,
+                strict_pure=self._strict_ulysses,
+            )
         return ulysses_packed_attention_with_sink(
             query,
             key,
@@ -136,6 +196,8 @@ class Magi2PackedAttentionKernel(nn.Module):
             split_sizes,
             softcap=self.softcap,
             sink=sink,
+            group=group,
+            transport=transport,
         )
 
 

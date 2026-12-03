@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import os
+from dataclasses import replace
 
 import torch
 from vllm.triton_utils import HAS_TRITON, tl, triton
@@ -582,7 +583,70 @@ class Magi2MultiHeadMoE(BF16Magi2MultiHeadMoE):
 
     _compute_topk_probs_and_indices = staticmethod(compute_topk_probs_and_indices)
 
+    def __init__(
+        self,
+        config: Magi2MultiHeadMoEConfig,
+        *,
+        ep_group: Magi2ParallelGroup | None = None,
+    ) -> None:
+        super().__init__(config, ep_group=ep_group)
+        self.flashinfer_expert_shapes: dict[str, torch.Size] = {}
+        self._flashinfer_weights = None
+        if os.environ.get("MAGI2_MOE_BACKEND") == "flashinfer":
+            try:
+                from flashinfer.fused_moe import multi_head_latent_moe, prepare_multi_head_latent_moe_weights
+            except ImportError as exc:
+                raise RuntimeError("MAGI-2 FlashInfer MoE requires the API from FlashInfer PR #10199") from exc
+            if config.params_dtype != torch.bfloat16 or config.score_func != "sigmoid" or not config.route_norm:
+                raise ValueError("MAGI-2 FlashInfer MoE requires BF16 experts and normalized sigmoid routing")
+            self._flashinfer_forward = multi_head_latent_moe
+            self._flashinfer_prepare = prepare_multi_head_latent_moe_weights
+            # The resident FlashInfer backend keeps only its architecture-specific
+            # weight layout. The strict checkpoint loader still checks these keys.
+            for name in ("W_gate", "W_up", "W_down"):
+                self.flashinfer_expert_shapes[name] = getattr(self, name).shape
+                setattr(self, name, None)
+
+    @torch.no_grad()
+    def prepare_flashinfer_weights(self, experts: dict[str, torch.Tensor]) -> None:
+        weights = (
+            experts[name].to(device=self.gate.device, dtype=self.config.params_dtype)
+            for name in self.flashinfer_expert_shapes
+        )
+        router_weight = self.gate.view(self.local_num_heads, self.num_experts, self.d_head)
+        self._flashinfer_weights = self._flashinfer_prepare(*weights, router_weight, backend="auto")
+
+    def prepare_bf16_weights(self) -> None:
+        if not self.flashinfer_expert_shapes:
+            super().prepare_bf16_weights()
+
+    def _apply(self, fn, recurse: bool = True):
+        applied = super()._apply(fn, recurse=recurse)
+        if self._flashinfer_weights is not None:
+            weights = self._flashinfer_weights
+            self._flashinfer_weights = replace(
+                weights,
+                router3=fn(weights.router3),
+                experts=tuple(fn(weight) for weight in weights.experts),
+            )
+        return applied
+
     def _local_forward(self, x_heads: torch.Tensor) -> torch.Tensor:
+        if self.flashinfer_expert_shapes:
+            if self._flashinfer_weights is None:
+                raise RuntimeError("MAGI-2 FlashInfer MoE weights have not been loaded")
+            if x_heads.shape[0] == 0:
+                return x_heads
+            bias_source = (os.environ.get("MAGI2_ROUTER_BIAS_SOURCE") or "ema").strip().lower()
+            bias = self.router.expert_bias if bias_source == "main" else self.router.expert_bias_ema
+            return self._flashinfer_forward(
+                x_heads,
+                self._flashinfer_weights,
+                bias.view(self.local_num_heads, self.num_experts),
+                top_k=self.top_k,
+                route_scale=self.config.route_scale,
+            )
+
         probabilities, indices = self._route(x_heads)
         if (
             x_heads.device.type == "cuda"

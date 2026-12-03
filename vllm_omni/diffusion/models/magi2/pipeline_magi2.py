@@ -24,6 +24,7 @@ import threading
 import time
 from collections.abc import Iterable, Mapping
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -47,6 +48,7 @@ from vllm_omni.diffusion.models.progress_bar import ProgressBarMixin
 from vllm_omni.diffusion.offloader import OffloadPlan, PinnedModuleStager
 from vllm_omni.diffusion.offloader.config import (
     DIT_COMPONENT,
+    TEXT_ENCODER_COMPONENT,
     OffloadStrategy,
     offload_streams_blocks,
     resolve_offload,
@@ -306,7 +308,10 @@ def _validate_native_topology(od_config: OmniDiffusionConfig) -> None:
     configured_world_size = dp_size * cfg_size * tp_size * sp_size
     resolved_offload = resolve_offload(od_config)
     strategy = resolved_offload.strategy
-    layerwise_offload = strategy is OffloadStrategy.LAYER_WISE
+    layerwise_offload = strategy is OffloadStrategy.LAYER_WISE and resolved_offload.offloads(DIT_COMPONENT)
+    stream_text_encoder = strategy is OffloadStrategy.LAYER_WISE and resolved_offload.offloads(TEXT_ENCODER_COMPONENT)
+    if stream_text_encoder and int(getattr(parallel, "text_encoder_tp_size", 1) or 1) != 1:
+        raise ValueError("MAGI-2 text-encoder layerwise offload requires text_encoder_tp_size=1")
     distributed_offload = strategy is OffloadStrategy.DISTRIBUTED_LAYER_WISE
     if strategy is OffloadStrategy.MODEL_LEVEL:
         raise ValueError(
@@ -462,20 +467,29 @@ class _Magi2StagedComponent(nn.Module):
         device: str | torch.device,
         *,
         pin_memory: bool,
+        stream_blocks: bool = False,
     ) -> None:
         super().__init__()
         self.module = module
-        self._stager = PinnedModuleStager(
-            module,
-            torch.device(device),
-            pin_memory=pin_memory,
-        )
+        stage_modules: nn.Module | list[nn.Module] = module
+        if stream_blocks:
+            # The layer hooks retain the decoder blocks. Stage the embedding,
+            # normalization and rotary state only during conditioning.
+            stage_modules = [child for name, child in module.text_model.named_children() if name != "layers"]
+        self._stager = PinnedModuleStager(stage_modules, torch.device(device), pin_memory=pin_memory)
 
     def load_to_device(self) -> None:
         self._stager.load()
 
     def offload_to_cpu(self) -> None:
+        was_loaded = self._stager.loaded
         self._stager.offload()
+        if was_loaded:
+            # The stager synchronized the device. Release any block the
+            # layerwise ring prefetched for a subsequent encoder forward.
+            for hook in getattr(self, "_omni_layerwise_hooks", ()):
+                if hook.is_materialized:
+                    hook.offload_layer()
 
     def to(self, *_args: object, **_kwargs: object) -> _Magi2StagedComponent:
         """Keep lifecycle-managed auxiliaries on the host between stages.
@@ -513,6 +527,7 @@ class Magi2Pipeline(
     dummy_run_num_frames: ClassVar[int] = 0
     _dit_modules: ClassVar[list[str]] = ["transformer"]
     _encoder_modules: ClassVar[list[str]] = ["text_encoder"]
+    _text_encoder_streaming = False
     _vae_modules: ClassVar[list[str]] = [
         "image_vae",
         "video_decoder",
@@ -581,7 +596,14 @@ class Magi2Pipeline(
         # the output rank no longer has to stage its DiT shard out to make room for the encoder.
         self._text_encoder_tp = int(getattr(od_config.parallel_config, "text_encoder_tp_size", 1) or 1)
         self._offload_aux_after_use = True
-        self._transformer_is_layerwise_offloaded = offload_streams_blocks(od_config)
+        resolved_offload = resolve_offload(od_config)
+        stream_text_encoder = resolved_offload.strategy is OffloadStrategy.LAYER_WISE and resolved_offload.offloads(
+            TEXT_ENCODER_COMPONENT
+        )
+        self._text_encoder_streaming = self._is_output_rank and stream_text_encoder
+        self._transformer_is_layerwise_offloaded = offload_streams_blocks(od_config) and resolved_offload.offloads(
+            DIT_COMPONENT
+        )
         self._transformer_is_hsdp = bool(getattr(od_config.parallel_config, "use_hsdp", False))
         self._distributed_video_decode = int(od_config.parallel_config.vae_patch_parallel_size) > 1
 
@@ -590,11 +612,20 @@ class Magi2Pipeline(
         from .modeling_magi2 import Magi2PreviewTransformer
 
         MAGI2_PREVIEW_CONFIG.validate()
-        resolved_offload = resolve_offload(od_config)
         mmap_dlo = (
             resolved_offload.strategy is OffloadStrategy.DISTRIBUTED_LAYER_WISE
             and resolved_offload.uses_allgather(DIT_COMPONENT)
         )
+        moe_backend = os.environ.get("MAGI2_MOE_BACKEND", "native")
+        if moe_backend not in {"native", "flashinfer"}:
+            raise ValueError("MAGI2_MOE_BACKEND must be native or flashinfer")
+        if moe_backend == "flashinfer" and (
+            current_omni_platform.device_type != "cuda"
+            or not stream_text_encoder
+            or resolved_offload.offloads(DIT_COMPONENT)
+            or self._transformer_is_hsdp
+        ):
+            raise ValueError("MAGI-2 FlashInfer MoE requires CUDA, a resident DiT, and text-encoder layer offload")
         if mmap_dlo:
             # AllGather DLO binds checkpoint tensors as mmap views and copies
             # only this rank's orthogonal DP shard.  Constructing the 212-GiB
@@ -605,6 +636,12 @@ class Magi2Pipeline(
             # lets the shared DLO backend shard views without a MAGI-specific
             # detach branch.
             self.transformer.requires_grad_(False)
+        elif stream_text_encoder and not self._transformer_is_layerwise_offloaded and not self._transformer_is_hsdp:
+            # The generic offload loader defaults to CPU. Load a resident MAGI-2
+            # DiT on the accelerator so its weight loader can install the
+            # owned packed W13 layout without keeping a second weight bank.
+            with torch.device(self.device_str):
+                self.transformer = Magi2PreviewTransformer(MAGI2_PREVIEW_CONFIG)
         else:
             self.transformer = Magi2PreviewTransformer(MAGI2_PREVIEW_CONFIG)
         self.data_proxy = Magi2DataProxy()
@@ -661,7 +698,15 @@ class Magi2Pipeline(
             text_encoder,
             self.device_str,
             pin_memory=pin_memory,
+            stream_blocks=self._text_encoder_streaming,
         )
+        if self._text_encoder_streaming:
+            # Only the output rank has an encoder to stream. Keep the
+            # on-demand placeholder plan on the other ranks.
+            self._offload_plan = replace(
+                self._offload_plan,
+                encoder_block_attrs={"text_encoder": ("module.text_model.layers",)},
+            )
         self.image_vae = _Magi2StagedComponent(
             image_vae,
             self.device_str,
@@ -755,8 +800,9 @@ class Magi2Pipeline(
         """Make room for the 27B text encoder on the output rank.
 
         The text encoder and a resident Preview shard may not fit together on
-        the qualified devices.  Layerwise offloading already keeps the DiT on
-        the host; otherwise stage the output rank's shard to CPU for the two
+        the qualified devices. DiT block offload, text-encoder block streaming,
+        and text-encoder TP make this swap unnecessary. In the staged path,
+        move the output rank's shard to CPU for the two
         prompt encodes and restore it before any model collective begins.
         """
 
@@ -765,6 +811,7 @@ class Magi2Pipeline(
             and not self._transformer_is_layerwise_offloaded
             and not getattr(self, "_transformer_is_hsdp", False)
             and self._text_encoder_tp == 1
+            and not self._text_encoder_streaming
         )
         if stage_transformer:
             self.transformer.to("cpu")

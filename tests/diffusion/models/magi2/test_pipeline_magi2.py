@@ -385,6 +385,57 @@ def test_native_topology_accepts_text_encoder_tensor_parallelism():
     _validate_native_topology(_topology_config(text_encoder_tp_size=8))
 
 
+def test_native_topology_allows_encoder_only_layerwise_offload_with_resident_sp4():
+    streaming = {"mode": "layer", "components": ["text_encoder"]}
+    config = _topology_config(
+        sequence_parallel_size=4, ulysses_degree=4, diffusion_offload_config=streaming, additional_config={}
+    )
+    _validate_native_topology(config)
+
+    incompatible = _topology_config(
+        sequence_parallel_size=4,
+        ulysses_degree=4,
+        diffusion_offload_config=streaming,
+        text_encoder_tp_size=4,
+    )
+    with pytest.raises(ValueError, match="text_encoder_tp_size=1"):
+        _validate_native_topology(incompatible)
+
+
+def test_streaming_encoder_keeps_the_resident_dit_on_device(monkeypatch):
+    stager = Mock(loaded=True)
+    stager_factory = Mock(return_value=stager)
+    monkeypatch.setattr("vllm_omni.diffusion.models.magi2.pipeline_magi2.PinnedModuleStager", stager_factory)
+    model = nn.Module()
+    model.text_model = nn.Module()
+    model.text_model.layers = nn.ModuleList([nn.Linear(2, 2), nn.Linear(2, 2)])
+    model.text_model.embed_tokens = nn.Embedding(4, 2)
+    encoder = _Magi2StagedComponent(model, torch.device("cpu"), pin_memory=False, stream_blocks=True)
+    prefetched, offloaded = Mock(is_materialized=True), Mock(is_materialized=False)
+    encoder._omni_layerwise_hooks = [prefetched, offloaded]
+    encoder.load_to_device()
+    encoder.offload_to_cpu()
+
+    stager_factory.assert_called_once_with([model.text_model.embed_tokens], torch.device("cpu"), pin_memory=False)
+    stager.load.assert_called_once()
+    stager.offload.assert_called_once()
+    prefetched.offload_layer.assert_called_once()
+    offloaded.offload_layer.assert_not_called()
+
+    pipeline = object.__new__(Magi2Pipeline)
+    nn.Module.__init__(pipeline)
+    pipeline._is_output_rank = True
+    pipeline._transformer_is_layerwise_offloaded = False
+    pipeline._text_encoder_tp = 1
+    pipeline._text_encoder_streaming = True
+    pipeline.transformer = nn.Identity()
+    move = Mock(side_effect=AssertionError("Streaming conditioning must keep the DiT resident"))
+    monkeypatch.setattr(pipeline.transformer, "to", move)
+    with pipeline._conditioning_memory_window():
+        pass
+    move.assert_not_called()
+
+
 def test_native_topology_rejects_nondivisible_tensor_parallelism():
     config = _topology_config(tensor_parallel_size=3)
     with pytest.raises(ValueError, match="does not divide"):

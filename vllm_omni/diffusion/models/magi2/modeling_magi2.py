@@ -631,7 +631,9 @@ class Magi2TransformerLayer(nn.Module):
         streams, mlp_logits, normalized, routed = self._moe_input(
             streams, attention, gates, attention_logits, modality_dispatcher
         )
-        routed = self.mlp.moe_mlp(routed)
+        routed = self.mlp.moe_mlp(
+            routed, sequence_split_sizes=cp_split_sizes if isinstance(cp_split_sizes, list) else None
+        )
         return self._moe_output(streams, mlp_logits, normalized, routed, modality_dispatcher)
 
 
@@ -784,25 +786,48 @@ class Magi2PreviewTransformer(nn.Module):
         """
 
         targets = self.state_dict(keep_vars=True)
+        flashinfer_layers = {
+            name: module
+            for name, module in self.named_modules()
+            if isinstance(module, Magi2MultiHeadMoE) and getattr(module, "flashinfer_expert_shapes", None)
+        }
+        flashinfer_targets = {
+            f"{name}.{key}": shape
+            for name, module in flashinfer_layers.items()
+            for key, shape in module.flashinfer_expert_shapes.items()
+        }
+        pending_experts: dict[str, dict[str, torch.Tensor]] = {}
         loaded: set[str] = set()
         for raw_name, checkpoint_tensor in weights:
             name = raw_name.removeprefix("transformer.")
-            if name not in targets:
+            target = targets.get(name)
+            expert_shape = flashinfer_targets.get(name)
+            if target is None and expert_shape is None:
                 raise ValueError(f"unexpected MAGI-2 preview checkpoint weight {raw_name!r}")
-            target = targets[name]
             checkpoint_transform = getattr(target, "checkpoint_weight_transform", None)
             moe = self._moe_for_weight(name)
             if callable(checkpoint_transform):
                 checkpoint_tensor = checkpoint_transform(checkpoint_tensor)
             elif moe is not None and name.endswith(self._EP_SHARDED_SUFFIXES):
                 checkpoint_tensor = moe.ep_slice(checkpoint_tensor)
-            if tuple(target.shape) != tuple(checkpoint_tensor.shape):
+            expected_shape = target.shape if target is not None else expert_shape
+            if expected_shape != checkpoint_tensor.shape:
                 raise ValueError(
-                    f"MAGI-2 weight {name!r} has shape {tuple(checkpoint_tensor.shape)}, expected {tuple(target.shape)}"
+                    f"MAGI-2 weight {name!r} has shape {tuple(checkpoint_tensor.shape)}, "
+                    f"expected {tuple(expected_shape)}"
                 )
-            with torch.no_grad():
-                target.copy_(checkpoint_tensor.to(device=target.device, dtype=target.dtype))
+            module_name, _, key = name.rpartition(".")
+            if target is None:
+                pending_experts.setdefault(module_name, {})[key] = checkpoint_tensor
+            else:
+                with torch.no_grad():
+                    target.copy_(checkpoint_tensor.to(device=target.device, dtype=target.dtype))
             loaded.add(name)
+            if module_name in pending_experts and f"{module_name}.gate" in loaded:
+                experts = pending_experts[module_name]
+                module = flashinfer_layers[module_name]
+                if len(experts) == len(module.flashinfer_expert_shapes):
+                    module.prepare_flashinfer_weights(pending_experts.pop(module_name))
 
         if (os.environ.get("MAGI2_ROUTER_BIAS_SOURCE") or "ema").strip().lower() != "main":
             for module_name, module in self.named_modules():
@@ -815,7 +840,7 @@ class Magi2PreviewTransformer(nn.Module):
             if isinstance(module, Magi2MultiHeadMoE):
                 module.prepare_bf16_weights()
 
-        missing = set(targets) - loaded
+        missing = (targets.keys() | flashinfer_targets.keys()) - loaded
         if missing:
             raise ValueError(f"MAGI-2 preview checkpoint is missing {len(missing)} weights: {sorted(missing)[:8]}")
         return loaded
