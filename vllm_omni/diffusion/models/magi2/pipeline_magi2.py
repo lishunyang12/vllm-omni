@@ -1051,7 +1051,10 @@ class Magi2Pipeline(
             ref_image_feat_len=ref_image_feat_len,
             ref_image_special_token_embedding=special,
         )
-        latent, audio_latent = self.sampler.sample(sampler_input)
+        from . import ep_ab_probe
+
+        with ep_ab_probe.request():
+            latent, audio_latent = self.sampler.sample(sampler_input)
         video = self._decode_video(latent)
         audio = self._decode_audio(audio_latent)
         return video, audio

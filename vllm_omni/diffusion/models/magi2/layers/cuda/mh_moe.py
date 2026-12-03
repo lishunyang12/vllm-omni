@@ -631,6 +631,32 @@ class Magi2MultiHeadMoE(BF16Magi2MultiHeadMoE):
             )
         return applied
 
+    def forward(self, x: torch.Tensor, *, sequence_split_sizes: list[int] | None = None) -> torch.Tensor:
+        from ... import ep_ab_probe
+
+        if not ep_ab_probe.active:
+            return super().forward(x, sequence_split_sizes=sequence_split_sizes)
+        if ep_ab_probe.mode == "nccl":
+            output = super().forward(x, sequence_split_sizes=sequence_split_sizes)
+            ep_ab_probe.calls += 1
+            return output
+        assert self.ep_group.world_size == 4 and not self.ep_group.replicated_sequence
+        assert self.ep_pad_heads == 0 and self._flashinfer_weights is not None
+        heads = x.reshape(-1, self.num_heads, self.d_head).contiguous()
+        workspace = ep_ab_probe.get_workspace(self, heads)
+        bias = self.router.expert_bias if (os.environ.get("MAGI2_ROUTER_BIAS_SOURCE") or "ema").strip().lower() == "main" else self.router.expert_bias_ema
+        output = workspace.run(heads, self._flashinfer_weights,
+                               bias.view(self.local_num_heads, self.num_experts),
+                               top_k=self.top_k, route_scale=self.config.route_scale)
+        output = output.reshape_as(x)
+        if ep_ab_probe.verify and ep_ab_probe.calls == 0:
+            reference = super().forward(x, sequence_split_sizes=sequence_split_sizes)
+            equal = torch.equal(output, reference)
+            print(f"EP_AB_LAYER rank={self.ep_group.rank} bitwise_equal={equal} max_abs={(output-reference).abs().max().item()}", flush=True)
+            assert equal, "workspace output differs from NCCL reference for identical layer inputs"
+        ep_ab_probe.calls += 1
+        return output
+
     def _local_forward(self, x_heads: torch.Tensor) -> torch.Tensor:
         if self.flashinfer_expert_shapes:
             if self._flashinfer_weights is None:

@@ -738,6 +738,9 @@ class Magi2PreviewTransformer(nn.Module):
             time_token_sequence = dispatcher.dispatch(time_token_sequence)
         assert dispatcher.split_sizes is not None
         cp_split_sizes = dispatcher.split_sizes
+        from . import ep_ab_probe
+
+        ep_ab_probe.splits = tuple(cp_split_sizes)
 
         rope = self.pre_adapter.rope(coords_mapping)
         time_mask = modality_mapping == int(Modality.TIME)
