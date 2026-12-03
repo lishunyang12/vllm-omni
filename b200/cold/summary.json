@@ -1,0 +1,18 @@
+{
+  "cold": {
+    "request_s": 197.778187,
+    "sampled_gpu_peak_mib": 82212,
+    "per_gpu_peak_mib": {
+      "0": 82212,
+      "1": 78330,
+      "2": 77662,
+      "3": 77632
+    },
+    "min_samples_per_gpu": 980,
+    "sha256": "eaa70726ab8287ab30149a31a56f6e6c1ae8991233a3a03b1742a762b7a1f432",
+    "frames": 125,
+    "video_s": 10.0,
+    "audio_stream_s": 10.0,
+    "decoded_end_skew_s": 0.0
+  }
+}

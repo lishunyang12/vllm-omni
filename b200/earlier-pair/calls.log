@@ -1,0 +1,28 @@
+EP_AB_RESULT {"label": "warmA", "mode": "nccl", "rank": 0, "calls": 36, "sampler_seconds": 47.959494563998305}
+EP_AB_RESULT {"label": "warmA", "mode": "nccl", "rank": 3, "calls": 36, "sampler_seconds": 47.93223789100011}
+EP_AB_RESULT {"label": "warmA", "mode": "nccl", "rank": 1, "calls": 36, "sampler_seconds": 47.94266775800497}
+EP_AB_RESULT {"label": "warmA", "mode": "nccl", "rank": 2, "calls": 36, "sampler_seconds": 47.92237637400103}
+EP_AB_LAYER rank=1 bitwise_equal=True max_abs=0.0
+EP_AB_LAYER rank=0 bitwise_equal=True max_abs=0.0
+EP_AB_LAYER rank=3 bitwise_equal=True max_abs=0.0
+EP_AB_LAYER rank=2 bitwise_equal=True max_abs=0.0
+EP_AB_RESULT {"label": "warmB", "mode": "ep", "rank": 0, "calls": 36, "sampler_seconds": 1.603586761004408}
+EP_AB_RESULT {"label": "warmB", "mode": "ep", "rank": 3, "calls": 36, "sampler_seconds": 1.6041905060119461}
+EP_AB_RESULT {"label": "warmB", "mode": "ep", "rank": 1, "calls": 36, "sampler_seconds": 1.6053912149945972}
+EP_AB_RESULT {"label": "warmB", "mode": "ep", "rank": 2, "calls": 36, "sampler_seconds": 1.606921323997085}
+EP_AB_RESULT {"label": "B1", "mode": "ep", "rank": 1, "calls": 3600, "sampler_seconds": 140.48362139200617}
+EP_AB_RESULT {"label": "B1", "mode": "ep", "rank": 3, "calls": 3600, "sampler_seconds": 140.48416762499255}
+EP_AB_RESULT {"label": "B1", "mode": "ep", "rank": 0, "calls": 3600, "sampler_seconds": 140.48499531199923}
+EP_AB_RESULT {"label": "B1", "mode": "ep", "rank": 2, "calls": 3600, "sampler_seconds": 140.4866342539899}
+EP_AB_RESULT {"label": "A1", "mode": "nccl", "rank": 1, "calls": 3600, "sampler_seconds": 143.02476763600134}
+EP_AB_RESULT {"label": "A1", "mode": "nccl", "rank": 2, "calls": 3600, "sampler_seconds": 143.024887638996}
+EP_AB_RESULT {"label": "A1", "mode": "nccl", "rank": 3, "calls": 3600, "sampler_seconds": 143.02495654700033}
+EP_AB_RESULT {"label": "A1", "mode": "nccl", "rank": 0, "calls": 3600, "sampler_seconds": 143.02551430399762}
+EP_AB_RESULT {"label": "A2", "mode": "nccl", "rank": 2, "calls": 3600, "sampler_seconds": 143.06628785299836}
+EP_AB_RESULT {"label": "A2", "mode": "nccl", "rank": 3, "calls": 3600, "sampler_seconds": 143.06630796499667}
+EP_AB_RESULT {"label": "A2", "mode": "nccl", "rank": 1, "calls": 3600, "sampler_seconds": 143.0662467670045}
+EP_AB_RESULT {"label": "A2", "mode": "nccl", "rank": 0, "calls": 3600, "sampler_seconds": 143.06712023600994}
+EP_AB_RESULT {"label": "B2", "mode": "ep", "rank": 3, "calls": 3600, "sampler_seconds": 140.8395030489919}
+EP_AB_RESULT {"label": "B2", "mode": "ep", "rank": 0, "calls": 3600, "sampler_seconds": 140.84109019600146}
+EP_AB_RESULT {"label": "B2", "mode": "ep", "rank": 1, "calls": 3600, "sampler_seconds": 140.8412053840002}
+EP_AB_RESULT {"label": "B2", "mode": "ep", "rank": 2, "calls": 3600, "sampler_seconds": 140.84304309700383}
