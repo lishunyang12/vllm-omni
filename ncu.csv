@@ -1,0 +1,5 @@
+kernel,ncu_ms,tensor_pipe_active_pct,long_scoreboard_pct,barrier_stall_pct,eligible_warps_per_scheduler_per_active_cycle,l1tex_global_load_sectors,l1tex_local_load_sectors,l1tex_local_store_sectors,l2_hit_pct,regs_per_thread
+FI D256 BM64,18.220416,78.193384,5.550513,1.594449,0.433785,119287396.0,0.0,0.0,95.407623,168.0
+FI D512 BM64,125.61184,20.233469,28.848196,2.049356,0.081815,30412954224.0,0.0,0.0,94.681937,240.0
+Triton FC1,24.06464,83.289802,6.409928,4.328687,0.2609,3878078336.0,0.0,0.0,89.596841,255.0
+Triton FC2,10.505824,85.228284,3.372041,8.354545,0.161266,1480166256.0,0.0,0.0,75.948372,230.0

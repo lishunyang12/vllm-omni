@@ -1,0 +1,14 @@
+{
+  "prep_ms": 9352.668238003389,
+  "allocated_before": 6444556288,
+  "allocated_after": 6447702016,
+  "host_param_bytes": 6442450944,
+  "vllm": "0.34.0",
+  "torch": "2.14.0+cu130",
+  "device": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "latency_ms": {
+    "1024": 4.8363518714904785,
+    "4096": 11.172831535339355,
+    "58000": 127.3169937133789
+  }
+}

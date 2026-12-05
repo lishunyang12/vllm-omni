@@ -1,0 +1,74 @@
+[
+  {
+    "stage": "gate_up",
+    "tile": "chosen",
+    "requested": [
+      128,
+      32,
+      4,
+      4
+    ],
+    "resolved": [
+      128,
+      32,
+      4,
+      4
+    ],
+    "ms": 23.52332878112793,
+    "effective_tflops": 330.9322543774237
+  },
+  {
+    "stage": "gate_up",
+    "tile": "other_stage_tile",
+    "requested": [
+      256,
+      64,
+      8,
+      3
+    ],
+    "resolved": [
+      256,
+      64,
+      8,
+      3
+    ],
+    "ms": 24.31180763244629,
+    "effective_tflops": 320.19948255968905
+  },
+  {
+    "stage": "down",
+    "tile": "chosen",
+    "requested": [
+      256,
+      64,
+      8,
+      3
+    ],
+    "resolved": [
+      256,
+      64,
+      8,
+      3
+    ],
+    "ms": 11.104255676269531,
+    "effective_tflops": 350.5245399129373
+  },
+  {
+    "stage": "down",
+    "tile": "other_stage_tile",
+    "requested": [
+      128,
+      32,
+      4,
+      4
+    ],
+    "resolved": [
+      128,
+      32,
+      4,
+      4
+    ],
+    "ms": 10.701824188232422,
+    "effective_tflops": 363.7056677010201
+  }
+]
