@@ -1,0 +1,10 @@
+{
+  "ssim": "SSIM Y:0.696494 (5.178328) U:0.888342 (9.521120) V:0.911427 (10.526972) All:0.764291 (6.276236)",
+  "psnr": "PSNR y:18.784619 u:32.622240 v:33.567593 average:20.465313 min:15.832082 max:25.787906",
+  "audio_pcm_samples_per_clip": [
+    882000,
+    882000
+  ],
+  "audio_cosine_same_timestamp": 0.9962318123152173,
+  "audio_relative_l2_same_timestamp": 0.08705422079492021
+}
