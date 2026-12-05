@@ -1,0 +1,22 @@
+{
+  "programs": [],
+  "streams": [
+    {
+      "codec_type": "video",
+      "width": 448,
+      "height": 256,
+      "avg_frame_rate": "25/2",
+      "duration": "10.000000",
+      "nb_frames": "125"
+    },
+    {
+      "codec_type": "audio",
+      "sample_rate": "44100",
+      "channels": 2,
+      "avg_frame_rate": "0/0",
+      "duration": "10.000000",
+      "nb_frames": "432"
+    }
+  ],
+  "sha256": "e016af88543354be8bc01d2d2488f6898d30689b4098b3f69ee7c8bd8d9c0c57"
+}

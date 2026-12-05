@@ -17,3 +17,5 @@ The file `ncu.csv` records Nsight Compute 2025.3 counters for the two separately
 
 The vLLM-Omni resident layer experiment used 16 global heads, rank zero of a four-way replicated-sequence head partition and synthetic checkpoint tensors. `resident-layer.json` contains prepare time, host and device weight storage, and medians of nine calls at each token count. This experiment runs one local shard on one GPU.
 
+
+The four-GPU case exercised the native MAGI-2 service with released Preview weights, the fox prompt, seed 42, and 20 denoising steps at 272p. The candidate output has 125 video frames and ten seconds of stereo audio. The target main request returned HTTP 500 after an executor shutdown. `media-run.json` and `candidate.mp4.json` record both outcomes and stream details.

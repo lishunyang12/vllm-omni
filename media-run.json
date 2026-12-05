@@ -1,0 +1,37 @@
+{
+  "checkpoint": "sand-ai/MAGI-2-preview",
+  "checkpoint_revision": "2dea51b64db47ee5b4402d36fd90829a0c58913b",
+  "prompt": "A red fox walks through fresh snow.",
+  "seed": 42,
+  "resolution": "272p",
+  "width": 448,
+  "height": 256,
+  "frames": 125,
+  "fps": 12.5,
+  "seconds": 10,
+  "denoising_steps": 20,
+  "gpus": 4,
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "tp": 1,
+  "ulysses": 4,
+  "torch": "2.14.0+cu130",
+  "vllm": "0.34.0",
+  "main": "585c03eeb3f8fbdc983f2a4baa7000ba57015f90",
+  "candidate": "5ca1ced47570218b4d8cbe352004ca77395e3ef5",
+  "fi": "d32020a583a51c5a2ff03a624e8a6dfd813f98a5",
+  "runtime": "eager resident model, default routing bias",
+  "candidate_http": 200,
+  "main_http": 500,
+  "main_error": {
+    "message": "Video generation failed: Executor shut down",
+    "type": "Internal Server Error",
+    "param": null,
+    "code": 500
+  },
+  "main_diffusion_worker_exit_codes": [
+    -9,
+    -9,
+    -11,
+    -9
+  ]
+}
