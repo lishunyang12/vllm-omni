@@ -802,6 +802,49 @@ def test_lossless_memory_fusions_require_avatar(tmp_path):
         ViduS3Pipeline(od_config=config)
 
 
+@pytest.mark.parametrize(("grid", "reuse"), [((32, 32), True), ((90, 90), False)])
+def test_avatar_pro_bounds_attention_workspace_per_rank(grid, reuse):
+    from vllm_omni.diffusion.models.vidu_s3.moe_backbone import ViduS3MoEBackbone
+    from vllm_omni.diffusion.models.vidu_s3.utils import ViduS3AvatarBackboneRequest
+
+    layer_count = 30
+    history_video = torch.empty(19 * grid[0] * grid[1], 8, 128, device="meta", dtype=torch.bfloat16)
+    history_audio = torch.empty(158, 8, 128, device="meta", dtype=torch.bfloat16)
+    workspaces = []
+
+    def forward(video, *args, avatar_workspaces, **kwargs):
+        workspaces.append(avatar_workspaces)
+        return torch.zeros_like(video)
+
+    model = SimpleNamespace(
+        task="avatar",
+        generator=torch.Generator().manual_seed(42),
+        prompt=torch.empty(4096, 16, device="meta"),
+        caption_cache=[],
+        avatar_reference_inputs=None,
+        patch_embed=[SimpleNamespace(in_features=16)],
+        grid=grid,
+        prepare_audio=lambda *_: torch.empty(1, 16, 25),
+        prepare_references=lambda *_: (),
+        chunk_index=7,
+        sink_frames=4,
+        device=torch.device("cpu"),
+        reuse_avatar_kv=True,
+        history=([(history_video, history_video, history_audio, history_audio)],) * layer_count,
+        timesteps=(0.0, 0.75, 0.953125, 1.0),
+        vidu_blocks=(None,) * layer_count,
+        forward_with_context=forward,
+    )
+
+    ViduS3MoEBackbone.infer(model, ViduS3AvatarBackboneRequest())
+
+    assert len(workspaces) == 3
+    assert all(workspace is workspaces[0] for workspace in workspaces)
+    assert (workspaces[0] is not None) == reuse
+    if reuse:
+        assert len(workspaces[0]) == layer_count
+
+
 class _Stage:
     def __init__(self) -> None:
         self.resets = 0
