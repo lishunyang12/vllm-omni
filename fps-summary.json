@@ -1,0 +1,24 @@
+[
+  {
+    "variant": "avatar-mini",
+    "warm_baseline_fps": 9.96123891640753,
+    "warm_optimized_fps": 10.554534205416946,
+    "fps_delta_pct": 5.95603914320515,
+    "warm_requests": 3,
+    "decoded_video_equal": true,
+    "decoded_audio_equal": true,
+    "first_baseline_s": 86.43791559799865,
+    "first_optimized_s": 63.61684371098818
+  },
+  {
+    "variant": "avatar-pro",
+    "warm_baseline_fps": 1.8264151964044908,
+    "warm_optimized_fps": 2.3192377908762785,
+    "fps_delta_pct": 26.983053767947496,
+    "warm_requests": 3,
+    "decoded_video_equal": true,
+    "decoded_audio_equal": true,
+    "first_baseline_s": 179.1364774639951,
+    "first_optimized_s": 121.52236000100675
+  }
+]

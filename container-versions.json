@@ -1,0 +1,11 @@
+{
+  "vllm": "0.34.0",
+  "vllm-omni": "0.34.0",
+  "torch": "2.14.0",
+  "triton": "3.8.0",
+  "av": "16.1.0",
+  "transformers": "5.22.0",
+  "safetensors": "0.8.0",
+  "python": "3.12.3",
+  "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers"
+}

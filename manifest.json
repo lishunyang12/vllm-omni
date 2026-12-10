@@ -1,0 +1,114 @@
+{
+  "source_base": "9f7441cd96bb8089327cd7f23626086566ec7d57",
+  "source_head": "8472677717c1ea4a64659b391d07703de6f71d9b",
+  "measured_local_head": "bf45144b5f94eac95dde2e87698433f0f7f8b682",
+  "identical_runtime_tree": "a024cd03fc1d1c9a8ba40c5bcbd0c2b30cb3f6af",
+  "runtime_patch_sha256": "cd5296be70c0181cbf60ab3d2cbfb288ab1136b7838395be7fadcc1ac50c1326",
+  "hardware": {
+    "devices": [
+      {
+        "name": "NVIDIA H100 PCIe",
+        "driver": "620.70.10",
+        "memory": "81559 MiB"
+      },
+      {
+        "name": "NVIDIA H100 PCIe",
+        "driver": "620.70.10",
+        "memory": "81559 MiB"
+      },
+      {
+        "name": "NVIDIA H100 PCIe",
+        "driver": "620.70.10",
+        "memory": "81559 MiB"
+      },
+      {
+        "name": "NVIDIA H100 PCIe",
+        "driver": "620.70.10",
+        "memory": "81559 MiB"
+      }
+    ],
+    "memory_sample_interval_s": 2
+  },
+  "model_revisions": {
+    "GensPI/Vidu-S3": "7c4b7ba85b3d9fad8e88eb46010ab4bd595ecaf6",
+    "google/t5gemma-9b-9b-prefixlm-it": "b72b180286acafe42287e8287684dd49e0a7b846",
+    "Wan-AI/Wan2.2-TI2V-5B": "921dbaf3f1674a56f47e83fb80a34bac8a8f203e",
+    "facebook/wav2vec2-base-960h": "22aad52d435eb6dbaf354bdad9b0da84ce7d6156"
+  },
+  "input_sha256": {
+    "portrait.png": "7b6e392bfb24a58c0ba01ff1b79ec1a3d94dcb64692231e2cd4f268507319aad",
+    "speech.wav": "4f9c8f416790de5070a9a4d1c0ae0c788445b097316099ad85d6c9ef56b1a81d"
+  },
+  "prompt": "The presenter speaks to the camera.",
+  "seed": 42,
+  "common_command": [
+    "python3",
+    "bench_combined.py",
+    "--model",
+    "/model",
+    "--image",
+    "portrait.png",
+    "--audio",
+    "speech.wav",
+    "--frames",
+    "241",
+    "--warm-runs",
+    "3",
+    "--area",
+    "512",
+    "--out",
+    "clip"
+  ],
+  "append_flags_by_arm": {
+    "mini-baseline": [
+      "--variant",
+      "avatar-mini",
+      "--sp",
+      "4"
+    ],
+    "mini-optimized": [
+      "--variant",
+      "avatar-mini",
+      "--sp",
+      "4",
+      "--apply-lossless"
+    ],
+    "pro-baseline": [
+      "--variant",
+      "avatar-pro"
+    ],
+    "pro-optimized": [
+      "--variant",
+      "avatar-pro",
+      "--apply-lossless",
+      "--moe-weight-prepack",
+      "all"
+    ]
+  },
+  "files": {
+    "bench_combined.py": "143beea60eeff15db766847cedc276cb9687e8b183e96bd7d3f69a7704f90ccb",
+    "container-versions.json": "b3ad349210c389636dbd232390b721502c3a21aa9168134eefba69a59a43fd28",
+    "fps-summary.json": "edc69aa866f7cc1fabaa82eb55ce72afde3d2ac24feaa55bf29fb8535a2d00ad",
+    "image.txt": "6605053e725e61b663a3f7c8d08f06d9b5f99f1b63e6de65aad3c5c8c9797585",
+    "independent-decode.json": "4cf2ad6cd25f8a93185b5d90aec339db3d7b8a98a30abb1038ab3250533a2668",
+    "mini-baseline/ffprobe.json": "53838d3b7fccb65cee7d3f18c413d452ad10654fa5a074dfd2b18814959e3c60",
+    "mini-baseline/report.json": "cd04cddc204ecd06097e4c9d155ad65b9c859eae66c5604070e21b78da830b03",
+    "mini-baseline/run-1.mp4": "499b2a2a4400ca48c73cd8091e15571be528700a011dfebb34655fb7b8ed2954",
+    "mini-baseline-memory.csv": "00c441e8930eaad806da9ab8a93e5aaa418398f53b86b265639868bebcee7f9b",
+    "mini-optimized/ffprobe.json": "53838d3b7fccb65cee7d3f18c413d452ad10654fa5a074dfd2b18814959e3c60",
+    "mini-optimized/report.json": "b2d979d58ed3850e12aab90ca65ff98d8b6335a44e5e0854acc8f7a1edacb4eb",
+    "mini-optimized/run-1.mp4": "499b2a2a4400ca48c73cd8091e15571be528700a011dfebb34655fb7b8ed2954",
+    "mini-optimized-memory.csv": "fc063179530472a1907e6679c3a91ee7ae23af4b521c1ce7453fa8ab0bff0aaf",
+    "pro-baseline/ffprobe.json": "7e3738be4f87687b7f3fdf62b35325ea7e0f96e1564cee808e67cd62b5ecf81c",
+    "pro-baseline/report.json": "b7cb52b8d2ea5d96d6385a442f9fbe301138cfa66e5046c1de741a8e3e5be5aa",
+    "pro-baseline/run-1.mp4": "941bb502e80144fba5804323e4964c414ee70b84001f4fbebb2ee567dcf5a8e0",
+    "pro-baseline-memory.csv": "ed1fdb2185dbeec6c203bbd9caa729cd0b2e5eed47051b12a75e46419e2fe6d2",
+    "pro-optimized/ffprobe.json": "7e3738be4f87687b7f3fdf62b35325ea7e0f96e1564cee808e67cd62b5ecf81c",
+    "pro-optimized/report.json": "a7fea63afa54a7069a59399e3c2168cb761ecd329a0b089956a3cb6cfd83e33d",
+    "pro-optimized/run-1.mp4": "941bb502e80144fba5804323e4964c414ee70b84001f4fbebb2ee567dcf5a8e0",
+    "pro-optimized-memory.csv": "e4dac38413f91492da044a0b51dfbd884f6c15326da15cb93da7192d24a5547e",
+    "regression-tests.log": "45049307e6aef6577f3cd1326ceac45bffaf17a7c3b838a0f308e323a9ce7e87",
+    "verified-artifacts.json": "ed1741e60ab36851be75b6e109d8a0cc6e1efa07dab801aa7c6ea3247ef208d5",
+    "verify-lossless-author-pr.py": "c447b41ec358054f3253bbd766d85b821b54b28ea24e39cb42e771c49015393b"
+  }
+}

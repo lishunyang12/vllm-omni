@@ -1,0 +1,21 @@
+{
+  "ffmpeg": "ffmpeg version 7.0.2-static https://johnvansickle.com/ffmpeg/  Copyright (c) 2000-2024 the FFmpeg developers",
+  "decoded_hashes": {
+    "mini-baseline": {
+      "video": "SHA256=1e4ea0f39e8fcad99776379d3ab3af43571b7aca2a76a64ffe32b6769c116c8a",
+      "audio": "SHA256=bc9c358d474353e0f430b30f5a7613bae969013f6c4bb7ba062b6e6eb4016b91"
+    },
+    "mini-optimized": {
+      "video": "SHA256=1e4ea0f39e8fcad99776379d3ab3af43571b7aca2a76a64ffe32b6769c116c8a",
+      "audio": "SHA256=bc9c358d474353e0f430b30f5a7613bae969013f6c4bb7ba062b6e6eb4016b91"
+    },
+    "pro-baseline": {
+      "video": "SHA256=7e3008bec97bae6e801702745ce5258a3ff17636ce009e494c0062daab2c3def",
+      "audio": "SHA256=bc9c358d474353e0f430b30f5a7613bae969013f6c4bb7ba062b6e6eb4016b91"
+    },
+    "pro-optimized": {
+      "video": "SHA256=7e3008bec97bae6e801702745ce5258a3ff17636ce009e494c0062daab2c3def",
+      "audio": "SHA256=bc9c358d474353e0f430b30f5a7613bae969013f6c4bb7ba062b6e6eb4016b91"
+    }
+  }
+}

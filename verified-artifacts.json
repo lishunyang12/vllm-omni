@@ -1,0 +1,206 @@
+[
+  {
+    "variant": "mini",
+    "baseline": {
+      "startup_s": 35.82228579399816,
+      "first_request_s": 86.43791559799865,
+      "warm_latency_s": [
+        24.19377770400024,
+        24.153818919003243,
+        24.27183011001034
+      ],
+      "p50_warm_s": 24.19377770400024,
+      "p100_warm_s": 24.27183011001034,
+      "median_warm_fps": 9.96123891640753,
+      "sampled_peak_mib_by_gpu": [
+        50933,
+        33115,
+        33115,
+        33115
+      ],
+      "resolution": [
+        768,
+        1376
+      ],
+      "video_duration_s": 10.041667,
+      "audio_duration_s": 10.041,
+      "decoded_sha256": [
+        {
+          "video": "SHA256=f1ca3075331e8c96148d8898ece73e82e4d446da9e4e156dd234283e4eac1421",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        },
+        {
+          "video": "SHA256=f1ca3075331e8c96148d8898ece73e82e4d446da9e4e156dd234283e4eac1421",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        },
+        {
+          "video": "SHA256=f1ca3075331e8c96148d8898ece73e82e4d446da9e4e156dd234283e4eac1421",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        },
+        {
+          "video": "SHA256=f1ca3075331e8c96148d8898ece73e82e4d446da9e4e156dd234283e4eac1421",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        }
+      ],
+      "mp4_sha256": [
+        "499b2a2a4400ca48c73cd8091e15571be528700a011dfebb34655fb7b8ed2954",
+        "499b2a2a4400ca48c73cd8091e15571be528700a011dfebb34655fb7b8ed2954",
+        "499b2a2a4400ca48c73cd8091e15571be528700a011dfebb34655fb7b8ed2954",
+        "499b2a2a4400ca48c73cd8091e15571be528700a011dfebb34655fb7b8ed2954"
+      ]
+    },
+    "optimized": {
+      "startup_s": 28.672969492006814,
+      "first_request_s": 63.61684371098818,
+      "warm_latency_s": [
+        22.83378833300958,
+        22.828917892999016,
+        23.021648454014212
+      ],
+      "p50_warm_s": 22.83378833300958,
+      "p100_warm_s": 23.021648454014212,
+      "median_warm_fps": 10.554534205416946,
+      "sampled_peak_mib_by_gpu": [
+        50801,
+        32983,
+        32983,
+        32983
+      ],
+      "resolution": [
+        768,
+        1376
+      ],
+      "video_duration_s": 10.041667,
+      "audio_duration_s": 10.041,
+      "decoded_sha256": [
+        {
+          "video": "SHA256=f1ca3075331e8c96148d8898ece73e82e4d446da9e4e156dd234283e4eac1421",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        },
+        {
+          "video": "SHA256=f1ca3075331e8c96148d8898ece73e82e4d446da9e4e156dd234283e4eac1421",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        },
+        {
+          "video": "SHA256=f1ca3075331e8c96148d8898ece73e82e4d446da9e4e156dd234283e4eac1421",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        },
+        {
+          "video": "SHA256=f1ca3075331e8c96148d8898ece73e82e4d446da9e4e156dd234283e4eac1421",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        }
+      ],
+      "mp4_sha256": [
+        "499b2a2a4400ca48c73cd8091e15571be528700a011dfebb34655fb7b8ed2954",
+        "499b2a2a4400ca48c73cd8091e15571be528700a011dfebb34655fb7b8ed2954",
+        "499b2a2a4400ca48c73cd8091e15571be528700a011dfebb34655fb7b8ed2954",
+        "499b2a2a4400ca48c73cd8091e15571be528700a011dfebb34655fb7b8ed2954"
+      ]
+    },
+    "decoded_media_equal": true,
+    "all_mp4_bytes_equal": true,
+    "warm_fps_delta_pct": 5.95603914320515
+  },
+  {
+    "variant": "pro",
+    "baseline": {
+      "startup_s": 26.253730341006303,
+      "first_request_s": 179.1364774639951,
+      "warm_latency_s": [
+        131.792180828008,
+        131.95247196499258,
+        132.02052981998713
+      ],
+      "p50_warm_s": 131.95247196499258,
+      "p100_warm_s": 132.02052981998713,
+      "median_warm_fps": 1.8264151964044908,
+      "sampled_peak_mib_by_gpu": [
+        27599,
+        27649,
+        27649,
+        27649
+      ],
+      "resolution": [
+        768,
+        1376
+      ],
+      "video_duration_s": 10.041667,
+      "audio_duration_s": 10.041,
+      "decoded_sha256": [
+        {
+          "video": "SHA256=a2a42ed7438358001ef84da8e5784924fd0a96fdefeb8466fb777febb458adf0",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        },
+        {
+          "video": "SHA256=a2a42ed7438358001ef84da8e5784924fd0a96fdefeb8466fb777febb458adf0",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        },
+        {
+          "video": "SHA256=a2a42ed7438358001ef84da8e5784924fd0a96fdefeb8466fb777febb458adf0",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        },
+        {
+          "video": "SHA256=a2a42ed7438358001ef84da8e5784924fd0a96fdefeb8466fb777febb458adf0",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        }
+      ],
+      "mp4_sha256": [
+        "941bb502e80144fba5804323e4964c414ee70b84001f4fbebb2ee567dcf5a8e0",
+        "941bb502e80144fba5804323e4964c414ee70b84001f4fbebb2ee567dcf5a8e0",
+        "941bb502e80144fba5804323e4964c414ee70b84001f4fbebb2ee567dcf5a8e0",
+        "941bb502e80144fba5804323e4964c414ee70b84001f4fbebb2ee567dcf5a8e0"
+      ]
+    },
+    "optimized": {
+      "startup_s": 25.989910117001273,
+      "first_request_s": 121.52236000100675,
+      "warm_latency_s": [
+        103.7649142829905,
+        103.91344990499783,
+        104.0574190299958
+      ],
+      "p50_warm_s": 103.91344990499783,
+      "p100_warm_s": 104.0574190299958,
+      "median_warm_fps": 2.3192377908762785,
+      "sampled_peak_mib_by_gpu": [
+        53249,
+        53103,
+        53103,
+        53103
+      ],
+      "resolution": [
+        768,
+        1376
+      ],
+      "video_duration_s": 10.041667,
+      "audio_duration_s": 10.041,
+      "decoded_sha256": [
+        {
+          "video": "SHA256=a2a42ed7438358001ef84da8e5784924fd0a96fdefeb8466fb777febb458adf0",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        },
+        {
+          "video": "SHA256=a2a42ed7438358001ef84da8e5784924fd0a96fdefeb8466fb777febb458adf0",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        },
+        {
+          "video": "SHA256=a2a42ed7438358001ef84da8e5784924fd0a96fdefeb8466fb777febb458adf0",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        },
+        {
+          "video": "SHA256=a2a42ed7438358001ef84da8e5784924fd0a96fdefeb8466fb777febb458adf0",
+          "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+        }
+      ],
+      "mp4_sha256": [
+        "941bb502e80144fba5804323e4964c414ee70b84001f4fbebb2ee567dcf5a8e0",
+        "941bb502e80144fba5804323e4964c414ee70b84001f4fbebb2ee567dcf5a8e0",
+        "941bb502e80144fba5804323e4964c414ee70b84001f4fbebb2ee567dcf5a8e0",
+        "941bb502e80144fba5804323e4964c414ee70b84001f4fbebb2ee567dcf5a8e0"
+      ]
+    },
+    "decoded_media_equal": true,
+    "all_mp4_bytes_equal": true,
+    "warm_fps_delta_pct": 26.983053767947496
+  }
+]

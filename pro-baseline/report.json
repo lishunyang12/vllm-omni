@@ -1,0 +1,86 @@
+{
+  "schema": "vidu-avatar-bench-v1",
+  "variant": "avatar-pro",
+  "seed": 42,
+  "area": "512",
+  "quality": "default",
+  "sp": 1,
+  "tp": 4,
+  "resident": false,
+  "encode_mode": "default",
+  "community_resident": false,
+  "logical_cpus": 32,
+  "text_device": "sharded",
+  "gpu": "NVIDIA H100 PCIe",
+  "torch": "2.14.0+cu130",
+  "startup_s": 26.253730341006303,
+  "lossless_fusions": false,
+  "moe_weight_prepack": "off",
+  "runs": [
+    {
+      "file": "run-0.mp4",
+      "sha256": "941bb502e80144fba5804323e4964c414ee70b84001f4fbebb2ee567dcf5a8e0",
+      "phase": "first",
+      "decoded_sha256": {
+        "video": "SHA256=a2a42ed7438358001ef84da8e5784924fd0a96fdefeb8466fb777febb458adf0",
+        "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+      },
+      "wall_s": 179.1364774639951,
+      "clip_s": 10.041667,
+      "frames": 241,
+      "width": 768,
+      "height": 1376,
+      "realtime_x": 0.056055958798331786,
+      "generated_fps": 1.345342966501275
+    },
+    {
+      "file": "run-1.mp4",
+      "sha256": "941bb502e80144fba5804323e4964c414ee70b84001f4fbebb2ee567dcf5a8e0",
+      "phase": "warm",
+      "decoded_sha256": {
+        "video": "SHA256=a2a42ed7438358001ef84da8e5784924fd0a96fdefeb8466fb777febb458adf0",
+        "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+      },
+      "wall_s": 131.792180828008,
+      "clip_s": 10.041667,
+      "frames": 241,
+      "width": 768,
+      "height": 1376,
+      "realtime_x": 0.07619319247099053,
+      "generated_fps": 1.828636558602144
+    },
+    {
+      "file": "run-2.mp4",
+      "sha256": "941bb502e80144fba5804323e4964c414ee70b84001f4fbebb2ee567dcf5a8e0",
+      "phase": "warm",
+      "decoded_sha256": {
+        "video": "SHA256=a2a42ed7438358001ef84da8e5784924fd0a96fdefeb8466fb777febb458adf0",
+        "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+      },
+      "wall_s": 131.95247196499258,
+      "clip_s": 10.041667,
+      "frames": 241,
+      "width": 768,
+      "height": 1376,
+      "realtime_x": 0.07610063570968255,
+      "generated_fps": 1.8264151964044908
+    },
+    {
+      "file": "run-3.mp4",
+      "sha256": "941bb502e80144fba5804323e4964c414ee70b84001f4fbebb2ee567dcf5a8e0",
+      "phase": "warm",
+      "decoded_sha256": {
+        "video": "SHA256=a2a42ed7438358001ef84da8e5784924fd0a96fdefeb8466fb777febb458adf0",
+        "audio": "SHA256=3f78ee2b647773af4bbf4b459fddfa4b10379aa0797589a25d143fc8d0d9058c"
+      },
+      "wall_s": 132.02052981998713,
+      "clip_s": 10.041667,
+      "frames": 241,
+      "width": 768,
+      "height": 1376,
+      "realtime_x": 0.07606140509882843,
+      "generated_fps": 1.8254736617752463
+    }
+  ],
+  "median_warm_x": 0.07610063570968255
+}
