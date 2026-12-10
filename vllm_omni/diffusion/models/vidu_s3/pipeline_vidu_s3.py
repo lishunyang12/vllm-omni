@@ -48,6 +48,7 @@ import os
 import subprocess
 from collections import OrderedDict
 from collections.abc import Callable, Iterable
+from contextlib import nullcontext
 from pathlib import Path
 from typing import ClassVar
 
@@ -60,7 +61,7 @@ from vllm.logger import init_logger
 
 from vllm_omni.diffusion.data import DiffusionOutput, OmniDiffusionConfig
 from vllm_omni.diffusion.distributed.parallel_state import get_sp_group, get_world_group
-from vllm_omni.diffusion.distributed.utils import get_local_device
+from vllm_omni.diffusion.distributed.utils import get_local_device, sync_stage_errors
 from vllm_omni.diffusion.models.interface import SupportAudioInput, SupportAudioOutput, SupportImageInput
 from vllm_omni.diffusion.utils.media_utils import ChunkedMP4Encoder
 from vllm_omni.diffusion.worker.request_batch import DiffusionRequestBatch
@@ -84,6 +85,7 @@ from .utils import (
     ViduS3EditingBackboneRequest,
     ViduS3EditingRefinerRequest,
     ascend_avatar_acceleration,
+    is_nvidia_sm90,
     parse_prompt_timeline,
     watermark_frames,
 )
@@ -170,6 +172,11 @@ class ViduS3Pipeline(nn.Module, SupportImageInput, SupportAudioInput, SupportAud
             tensor_parallel_size=1; defaults to rank 0's device. "cpu", or a GPU
             that no rank uses, keeps it off the video GPUs. With TP every rank
             keeps its shard on its own device, so the option is rejected.
+        moe_weight_prepack (str):
+            Avatar Pro TP4 expert weight expansion at backbone loading on NVIDIA SM90.
+            Use "off" (default) or "all". Expanded experts use more GPU memory.
+        lossless_memory_fusions (bool):
+            Fuse Avatar VAE, refiner and RGB packing operations on NVIDIA SM90 (default False).
         keep_models_resident (bool):
             Keep the VAE, backbone and refiner loaded between stages and
             requests. Mini defaults to whether every rank's device has room for
@@ -203,10 +210,21 @@ class ViduS3Pipeline(nn.Module, SupportImageInput, SupportAudioInput, SupportAud
         validate_configuration(od_config)
 
         cfg = getattr(od_config, "model_config", None) or {}
+        self.lossless_memory_fusions = cfg.get("lossless_memory_fusions", False)
+        if not isinstance(self.lossless_memory_fusions, bool):
+            raise ValueError("lossless_memory_fusions must be a boolean")
         variant_str = str(cfg.get("model_variant", "avatar-pro"))
         if variant_str not in MODEL_VARIANTS:
             raise ValueError(f"model_variant must be one of {', '.join(MODEL_VARIANTS)}")
+        weight_prepack = cfg.get("moe_weight_prepack", "off")
+        if weight_prepack not in ("off", "all"):
+            raise ValueError("moe_weight_prepack must be off or all")
+        self.preexpand_moe_weights = weight_prepack == "all"
+        if self.preexpand_moe_weights and variant_str != "avatar-pro":
+            raise ValueError("moe_weight_prepack=all requires avatar-pro")
         expected_task = variant_str.split("-", 1)[0]
+        if self.lossless_memory_fusions and expected_task != "avatar":
+            raise ValueError("lossless_memory_fusions requires an Avatar model")
         if od_config.task_type is not None and od_config.task_type != expected_task:
             raise ValueError(f"task_type={od_config.task_type!r} does not match model_variant={variant_str!r}")
         # T5Gemma splits only over TP ranks. With TP every rank keeps its shard on
@@ -378,18 +396,31 @@ class ViduS3Pipeline(nn.Module, SupportImageInput, SupportAudioInput, SupportAud
             self.model_root / "lightvae" / "decoder.safetensors",
             group=get_world_group().device_group if self.variant == "pro" else None,
             device=self.device,
+            lossless_memory_fusions=self.lossless_memory_fusions,
         )
 
     def load_backbone(self) -> nn.Module:
         if self.variant == "pro":
             from .moe_backbone import ViduS3MoEBackbone
 
-            return ViduS3MoEBackbone(
-                path=self.checkpoint.backbone,
-                device=self.device,
-                task=self.task,
-                tp_group=get_world_group().device_group,
+            world = get_world_group()
+            guard = (
+                sync_stage_errors(
+                    "Vidu S3 Pro expert weight expansion",
+                    world.cpu_group,
+                    torch.zeros((), dtype=torch.int32, device="cpu"),
+                )
+                if self.preexpand_moe_weights
+                else nullcontext()
             )
+            with guard:
+                return ViduS3MoEBackbone(
+                    path=self.checkpoint.backbone,
+                    device=self.device,
+                    task=self.task,
+                    tp_group=world.device_group,
+                    preexpand_moe_weights=self.preexpand_moe_weights,
+                )
         from .dense_backbone import ViduS3DenseBackbone
 
         sp_group = get_sp_group()
@@ -412,6 +443,7 @@ class ViduS3Pipeline(nn.Module, SupportImageInput, SupportAudioInput, SupportAud
             device=self.device,
             task=self.task,
             cp_group=get_world_group().device_group,
+            lossless_memory_fusions=self.lossless_memory_fusions,
         )
 
     def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> set[str]:
@@ -681,7 +713,13 @@ class ViduS3Pipeline(nn.Module, SupportImageInput, SupportAudioInput, SupportAud
                     n = min(remaining, frames.size(2))
                     if encode_error is None:
                         try:
-                            encoder.push(rgb24_frames(watermark_frames(frames[:, :, :n])).cpu().numpy())
+                            video = frames[:, :, :n]
+                            rgb = (
+                                watermarked_rgb24_frames(video)
+                                if self.lossless_memory_fusions
+                                else rgb24_frames(watermark_frames(video))
+                            )
+                            encoder.push(rgb.cpu().numpy())
                         except Exception as error:
                             encode_error = error
                     remaining -= n
@@ -1104,6 +1142,14 @@ class ConditioningCache:
         while len(entries) > self.capacity:
             entries.popitem(last=False)
         return value
+
+
+def watermarked_rgb24_frames(video: torch.Tensor) -> torch.Tensor:
+    if video.dtype == torch.float32 and min(video.shape[-2:]) >= 2 and is_nvidia_sm90(video.device):
+        from .kernels.pixel_output import pack_watermarked_rgb24
+
+        return pack_watermarked_rgb24(video)
+    return rgb24_frames(watermark_frames(video))
 
 
 def rgb24_frames(video: torch.Tensor) -> torch.Tensor:

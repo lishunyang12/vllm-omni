@@ -34,6 +34,7 @@ from .utils import (
     gather_heads,
     gather_sequence,
     heads_to_sequence,
+    is_nvidia_sm90,
     reduce_scatter_sequence,
     resolve_gpu_device,
     sequence_counts,
@@ -63,6 +64,7 @@ class ViduS3MoEBackbone(nn.Module):
         sink_frame_num: int | None = None,
         kv_cache_max_frames: int | None = None,
         tp_group: dist.ProcessGroup | None = None,
+        preexpand_moe_weights: bool = False,
     ) -> None:
         super().__init__()
         if task not in ("avatar", "editing"):
@@ -103,6 +105,8 @@ class ViduS3MoEBackbone(nn.Module):
         tp_size = dist.get_world_size(tp_group) if tp_group is not None else 1
         if tp_size not in (1, 4) or heads % tp_size:
             raise ValueError("Pro supports a single device or TP4 with evenly divided attention heads")
+        if preexpand_moe_weights and (not avatar or tp_size != 4 or not is_nvidia_sm90(self.device)):
+            raise ValueError("moe_weight_prepack=all requires Avatar Pro TP4 on NVIDIA SM90")
         self.tp_group = tp_group = tp_group if tp_size > 1 else None
         self.dac_channels = config["dac_channels"] if avatar else 0
         self.speech_channels = config["speech_channels"] if avatar else 0
@@ -177,6 +181,10 @@ class ViduS3MoEBackbone(nn.Module):
             self.final_layer.precompute_adaln(embeddings)
         self.timestep_embed = None
         self.to(self.device, non_blocking=precompute_device.type == "npu").eval().requires_grad_(False)
+        if preexpand_moe_weights:
+            for module in self.modules():
+                if isinstance(module, GroupedW4A8Linear):
+                    module.preexpand_for_inference()
         self.reset()
 
     def reset(self) -> None:

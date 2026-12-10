@@ -843,10 +843,20 @@ class DenseBlock(ViduS3BackboneBlock):
         if avatar:
             self.a_adamod = AdaLN(hidden, fp32_silu=avatar, dtype=dtype)
         self.c_adamod = AdaLN(hidden, fp32_silu=avatar, dtype=dtype)
-        self.x_mlp = GatedMLP(hidden, ffn, quantized=quantized, dtype=dtype, tp_group=tp_group)
+        self.x_mlp = GatedMLP(
+            hidden, ffn, quantized=quantized, dtype=dtype, tp_group=tp_group, fuse_quantized_swiglu=avatar
+        )
         if avatar:
-            self.a_mlp = GatedMLP(hidden, ffn, quantized=quantized, dtype=dtype, tp_group=tp_group)
-        self.c_mlp = None if last else GatedMLP(hidden, ffn, quantized=quantized, dtype=dtype, tp_group=tp_group)
+            self.a_mlp = GatedMLP(
+                hidden, ffn, quantized=quantized, dtype=dtype, tp_group=tp_group, fuse_quantized_swiglu=True
+            )
+        self.c_mlp = (
+            None
+            if last
+            else GatedMLP(
+                hidden, ffn, quantized=quantized, dtype=dtype, tp_group=tp_group, fuse_quantized_swiglu=avatar
+            )
+        )
         self.norm = RMSNorm(hidden, affine=False)
 
     def precompute_adaln(self, embeddings: tuple[Tensor, ...]) -> None:

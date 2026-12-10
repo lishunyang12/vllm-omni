@@ -39,7 +39,7 @@ from vllm_omni.diffusion.distributed.autoencoders.autoencoder_kl_wan import (
     OmniAutoencoderKLWan,
 )
 
-from .utils import resolve_gpu_device
+from .utils import is_nvidia_sm90, resolve_gpu_device
 
 # ---------------------------------------------------------------------------
 # Architecture constants
@@ -195,6 +195,8 @@ class ViduS3VideoCodec(nn.Module):
         student: Path,
         group: dist.ProcessGroup | None = None,
         device: torch.device | str | int | None = None,
+        *,
+        lossless_memory_fusions: bool = False,
     ) -> None:
         super().__init__()
         self.group = group
@@ -209,6 +211,13 @@ class ViduS3VideoCodec(nn.Module):
         device = resolve_gpu_device(device, default="cpu")
         self.causal_decode_started = False
         self.to(device).eval().requires_grad_(False)
+        self.lossless_memory_fusions = lossless_memory_fusions and is_nvidia_sm90(self.device)
+        if self.lossless_memory_fusions:
+            from .kernels.causal_input import install_causal_input_fusion
+            from .kernels.vae_norm import install_decoder_pointwise_fusions
+
+            install_causal_input_fusion(self.vae.decoder)
+            install_decoder_pointwise_fusions(self.vae.decoder)
 
     @property
     def device(self) -> torch.device:
@@ -376,11 +385,17 @@ class ViduS3VideoCodec(nn.Module):
 
     def decode_local(self, z_scaled: torch.Tensor) -> torch.Tensor:
         """Single-rank frame-by-frame causal decode via ``_decode_temporal``."""
+        assembler = None
+        if self.lossless_memory_fusions and is_nvidia_sm90(z_scaled.device):
+            from .kernels.decode_output import assemble_decode_output
+
+            assembler = assemble_decode_output
         result = self.vae._decode_temporal(
             z_scaled,
             keep_cache=True,
             first_chunk=not self.causal_decode_started,
             return_dict=False,
+            assemble_chunks=assembler,
         )
         self.causal_decode_started = True
         # _decode_temporal(keep_cache=True) returns a tuple (tensor,)

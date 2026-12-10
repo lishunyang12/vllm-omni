@@ -269,6 +269,8 @@ Startup configuration uses `model_config`:
 | `task_type` | Optional startup check matching the variant task |
 | `keep_models_resident` | Keep the VAE, backbone and refiner loaded between stages and requests; Mini defaults to whether every rank's card has room (CUDA only), Pro to `false`; an explicit `true` is kept after an out-of-memory error |
 | `conditioning_cache_size` | Recent prompts, soundtracks, portraits, Editing sources and reference images whose conditioning is kept, per kind, so a request repeating one skips its encoder; `0` keeps none; default `4` for Mini, `0` for Pro. Pro's sharded text encoder is never cached, so there the option covers media only |
+| `moe_weight_prepack` | `off` (default) keeps packed W4A8 expert weights. `all` expands both expert projections to INT8 at backbone load for Avatar Pro TP4 on NVIDIA SM90. Avatar Pro uses about 12.25 GiB more expert weight memory per GPU, with additional transient space during loading. |
+| `lossless_memory_fusions` | Enable Avatar VAE, refiner and RGB packing fusions on NVIDIA SM90. Defaults to `false`. |
 
 `OmniDiffusionSamplingParams` carries request sampling values:
 

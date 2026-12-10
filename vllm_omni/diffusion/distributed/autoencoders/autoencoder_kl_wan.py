@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any, ClassVar, cast
 
@@ -359,6 +359,7 @@ class OmniAutoencoderKLWan(AutoencoderKLWan):
         return_dict: bool = True,
         keep_cache: bool = False,
         first_chunk: bool = True,
+        assemble_chunks: Callable[[list[torch.Tensor], int | None], torch.Tensor] | None = None,
     ):
         """Decode the non-tiled temporal path, optionally streaming chunks.
 
@@ -380,6 +381,7 @@ class OmniAutoencoderKLWan(AutoencoderKLWan):
         if (
             not keep_cache
             and on_chunk is None
+            and assemble_chunks is None
             and produce_output
             and is_installed(self)
             and not torch.is_grad_enabled()
@@ -436,10 +438,13 @@ class OmniAutoencoderKLWan(AutoencoderKLWan):
                 out = z.new_zeros(0)
                 return DecoderOutput(sample=out) if return_dict else (out,)
 
-            out = torch.cat(decoded_chunks, dim=2)
-            if self.config.patch_size is not None:
-                out = unpatchify(out, patch_size=self.config.patch_size)
-            out = torch.clamp(out, min=-1.0, max=1.0)
+            if assemble_chunks is None:
+                out = torch.cat(decoded_chunks, dim=2)
+                if self.config.patch_size is not None:
+                    out = unpatchify(out, patch_size=self.config.patch_size)
+                out = torch.clamp(out, min=-1.0, max=1.0)
+            else:
+                out = assemble_chunks(decoded_chunks, self.config.patch_size)
             if not return_dict:
                 return (out,)
             return DecoderOutput(sample=out)

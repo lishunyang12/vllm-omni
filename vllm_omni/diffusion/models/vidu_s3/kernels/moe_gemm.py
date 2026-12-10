@@ -26,7 +26,7 @@ from vllm.triton_utils import tldevice as libdevice
 
 from vllm_omni.platforms import current_omni_platform
 
-from ..utils import is_gpu_tensor
+from ..utils import is_gpu_tensor, is_nvidia_sm90
 
 
 def _safe_block_k(device: torch.device) -> int:
@@ -192,6 +192,36 @@ def _quantize_expert_rows(
 
 
 @triton.jit
+def _expand_expert_weights(weight, group_scale, out, elements, K: tl.constexpr, BLOCK: tl.constexpr):
+    i = tl.program_id(0).to(tl.int64) * BLOCK + tl.arange(0, BLOCK)
+    k = i % K
+    row = i // K
+    byte = (k // 128) * 64 + k % 64
+    valid = i < elements
+    pair = tl.load(weight + row * (K // 2) + byte, valid, 0).to(tl.int32)
+    nibble = (pair >> ((k % 128 // 64) * 4)) & 15
+    scale = tl.load(group_scale + row * (K // 16) + k // 16, valid, 0).to(tl.int32)
+    magnitude = (nibble & 7) * scale
+    tl.store(out + i, tl.where((nibble & 8) != 0, -magnitude, magnitude).to(tl.int8), valid)
+
+
+def expand_expert_weights(weight: Tensor, group_scale: Tensor) -> Tensor:
+    """Apply the same signed nibble decode and integer scale used by the CUDA GEMM."""
+    k = weight.shape[-1] * 2
+    out = torch.empty((*weight.shape[:-1], k), device=weight.device, dtype=torch.int8)
+    with current_omni_platform.device(weight.device):
+        _expand_expert_weights[(triton.cdiv(out.numel(), 1024),)](
+            weight,
+            group_scale,
+            out,
+            out.numel(),
+            k,
+            1024,
+        )
+    return out
+
+
+@triton.jit
 def _grouped_matmul(
     QUANTIZED,
     ROW_SCALE,
@@ -209,6 +239,7 @@ def _grouped_matmul(
     BLOCK_N: tl.constexpr,
     BLOCK_K: tl.constexpr,
     FP16_DOT: tl.constexpr = False,
+    PREEXPANDED: tl.constexpr = False,
 ):
     tile = tl.program_id(1 if BLOCK_M == 64 else 0)
     if tile < tl.load(TILE_OFFSETS + EXPERTS):
@@ -235,20 +266,27 @@ def _grouped_matmul(
                 rows[:, None] < last_row,
                 other=0,
             )
-            byte = (k // 128) * 64 + k % 64
-            packed = tl.load(
-                WEIGHT + (expert * N + columns[None, :]) * (PADDED_K // 2) + byte[:, None],
-                columns[None, :] < N,
-                other=0,
-            ).to(tl.int32)
-            nibble = (packed >> (((k % 128) // 64) * 4)[:, None]) & 15
-            scale = tl.load(
-                GROUP_SCALE + (expert * N + columns[None, :]) * (PADDED_K // 16) + (k // 16)[:, None],
-                columns[None, :] < N,
-                other=0,
-            ).to(tl.int32)
-            magnitude = (nibble & 7) * scale
-            b = tl.where((nibble & 8) != 0, -magnitude, magnitude).to(tl.int8)
+            if PREEXPANDED:
+                b = tl.load(
+                    WEIGHT + (expert * N + columns[None, :]) * PADDED_K + k[:, None],
+                    columns[None, :] < N,
+                    other=0,
+                )
+            else:
+                byte = (k // 128) * 64 + k % 64
+                packed = tl.load(
+                    WEIGHT + (expert * N + columns[None, :]) * (PADDED_K // 2) + byte[:, None],
+                    columns[None, :] < N,
+                    other=0,
+                ).to(tl.int32)
+                nibble = (packed >> (((k % 128) // 64) * 4)[:, None]) & 15
+                scale = tl.load(
+                    GROUP_SCALE + (expert * N + columns[None, :]) * (PADDED_K // 16) + (k // 16)[:, None],
+                    columns[None, :] < N,
+                    other=0,
+                ).to(tl.int32)
+                magnitude = (nibble & 7) * scale
+                b = tl.where((nibble & 8) != 0, -magnitude, magnitude).to(tl.int8)
             if FP16_DOT:
                 accumulator = tl.dot(a.to(tl.float16), b.to(tl.float16), accumulator)
             else:
@@ -294,7 +332,7 @@ def _quantize_grouped_rows(
 def grouped_w4a8_linear(
     x: Tensor,
     weight: Tensor,
-    group_scale: Tensor,
+    group_scale: Tensor | None,
     channel_scale: Tensor,
     inv_smooth: Tensor,
     routing: ExpertRouting,
@@ -311,6 +349,9 @@ def grouped_w4a8_linear(
     if weight.ndim != 3 or min(weight.shape) < 1 or x.shape[1] < 1:
         raise ValueError("Grouped W4A8 requires nonempty [experts, N, packed K] weights")
     experts, n, _ = weight.shape
+    preexpanded = weight.dtype == torch.int8
+    if preexpanded and (not x.is_cuda or group_scale is not None):
+        raise ValueError("Pre-expanded expert weights require CUDA and no group scales")
     padded_k = triton.cdiv(x.shape[1], 128) * 128
     if routing.reverse_indices.ndim != 2:
         raise ValueError("Grouped W4A8 routing requires [tokens, top_k] reverse indices")
@@ -318,9 +359,10 @@ def grouped_w4a8_linear(
     rows = tokens * top_k
     if x.shape[0] != (tokens if gather else rows):
         raise ValueError("Grouped W4A8 activation rows do not match routing")
-    for name, tensor, shape, dtype in (
-        ("weight", weight, (experts, n, padded_k // 2), torch.uint8),
-        ("group_scale", group_scale, (experts, n, padded_k // 16), torch.uint8),
+    packed_k = padded_k if preexpanded else padded_k // 2
+    weight_dtype = torch.int8 if preexpanded else torch.uint8
+    tensors = [
+        ("weight", weight, (experts, n, packed_k), weight_dtype),
         ("channel_scale", channel_scale, (experts, n), torch.float32),
         ("inv_smooth", inv_smooth, (experts, padded_k), torch.float32),
         ("token_indices", routing.token_indices, (rows,), torch.int32),
@@ -328,8 +370,17 @@ def grouped_w4a8_linear(
         ("reverse_indices", routing.reverse_indices, (tokens, top_k), torch.int32),
         ("row_offsets", routing.row_offsets, (experts + 1,), torch.int32),
         ("tile_offsets", routing.tile_offsets, (experts + 1,), torch.int32),
-    ):
-        if tensor.shape != shape or tensor.dtype != dtype or tensor.device != x.device or not tensor.is_contiguous():
+    ]
+    if not preexpanded:
+        tensors.append(("group_scale", group_scale, (experts, n, padded_k // 16), torch.uint8))
+    for name, tensor, shape, dtype in tensors:
+        if (
+            tensor is None
+            or tensor.shape != shape
+            or tensor.dtype != dtype
+            or tensor.device != x.device
+            or not tensor.is_contiguous()
+        ):
             raise ValueError(f"Grouped W4A8 {name} must be contiguous, shape {shape}, dtype {dtype}, device {x.device}")
     x = x.contiguous()
     output = torch.empty((rows, n), device=x.device, dtype=x.dtype)
@@ -350,8 +401,14 @@ def grouped_w4a8_linear(
     if rows:
         is_musa = x.device.type == "musa"
         block_m = expert_tile_rows(rows, experts, x.device)
+        block_n, stages = 64, 1 if is_musa else 3
+        if preexpanded and block_m == 64 and is_nvidia_sm90(x.device):
+            if (n, padded_k) == (4096, 512):
+                block_n, stages = 128, 2
+            elif (n, padded_k) == (512, 4096):
+                block_n = 128
         row_tiles = min(rows, triton.cdiv(rows, block_m) + experts - 1)
-        col_tiles = triton.cdiv(n, 64)
+        col_tiles = triton.cdiv(n, block_n)
         grid = (col_tiles, row_tiles) if block_m == 64 else (row_tiles, col_tiles)
         with current_omni_platform.device(x.device):
             quantized, row_scale = _quantize_grouped_rows(x, inv_smooth, routing, padded_k, gather)
@@ -370,11 +427,12 @@ def grouped_w4a8_linear(
                 padded_k,
                 experts.bit_length(),
                 block_m,
-                64,
+                block_n,
                 block_k,
                 is_musa,
+                preexpanded,
                 num_warps=4,
-                num_stages=1 if is_musa else 3,
+                num_stages=stages,
                 enable_fp_fusion=False,
             )
     return output

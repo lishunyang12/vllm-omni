@@ -77,6 +77,15 @@ def is_gpu_device(device: torch.device) -> bool:
     return device.type in _GPU_DEVICE_TYPES
 
 
+def is_nvidia_sm90(device: torch.device) -> bool:
+    if device.type != "cuda" or not current_omni_platform.is_cuda():
+        return False
+    index = device.index
+    if index is None:
+        index = current_omni_platform.current_device()
+    return current_omni_platform.is_device_capability(90, index)
+
+
 def is_gpu_tensor(tensor: Tensor) -> bool:
     """Return True when *tensor* resides on a supported Triton GPU accelerator."""
     return tensor.is_cuda or is_gpu_device(tensor.device)
@@ -359,21 +368,7 @@ def validate_prompt_segments(segments: list[PromptSegment], duration: float | No
 _WATERMARK_TEXT = "AI-generated"
 
 
-def watermark_frames(frames: torch.Tensor) -> torch.Tensor:
-    """Stamp the mandatory "AI-generated" watermark on every frame.
-
-    Called after VAE decode and before MP4 encoding.  The last decoded frame
-    has already been consumed as refiner feedback, so stamping here does not
-    affect generation quality.
-
-    Args:
-        frames: ``[1, 3, T, H, W]`` or ``[3, T, H, W]`` float32 in ``[-1, 1]``.
-
-    Returns:
-        Same shape in ``[-1, 1]`` with the watermark applied.
-    """
-    if frames.ndim == 4:
-        frames = frames.unsqueeze(0)
+def watermark_mask(frames: torch.Tensor) -> tuple[torch.Tensor, int, int]:
     width, height = frames.size(-1), frames.size(-2)
     size = max(18, width // 32)
     try:
@@ -385,16 +380,24 @@ def watermark_frames(frames: torch.Tensor) -> torch.Tensor:
     draw = ImageDraw.Draw(mask)
     draw.text((-left, -top), _WATERMARK_TEXT, font=font, fill=255)
     alpha = torch.from_numpy(np.array(mask)).to(device=frames.device, dtype=torch.float32).div_(255)
-    # Blend in [0, 1] space, then return to [-1, 1].  The first step is
-    # out-of-place: ``frames`` is an inference tensor from the decoder, and
-    # in-place updates on those are forbidden outside inference mode.
-    pixels = frames.mul(0.5).add(0.5).clamp(0, 1)
     h, w = min(alpha.shape[0], height - 1), min(alpha.shape[1], width - 1)
-    alpha = alpha[:h, :w]
-    y, x = max(0, height - h - 10), max(0, width - w - 10)
+    return alpha[:h, :w], max(0, height - h - 10), max(0, width - w - 10)
+
+
+def blend_watermark(pixels: torch.Tensor, alpha: torch.Tensor, y: int, x: int) -> None:
+    h, w = alpha.shape
     region = pixels[..., y : y + h, x : x + w]
     shadow = pixels[..., y + 1 : y + h + 1, x + 1 : x + w + 1]
     blend = alpha.to(pixels.dtype)
     shadow.mul_(1 - blend * 0.10)
     region.lerp_(torch.ones_like(alpha, dtype=pixels.dtype), blend * 0.15)
+
+
+def watermark_frames(frames: torch.Tensor) -> torch.Tensor:
+    """Stamp the mandatory AI-generated watermark before encoding."""
+    if frames.ndim == 4:
+        frames = frames.unsqueeze(0)
+    alpha, y, x = watermark_mask(frames)
+    pixels = frames.mul(0.5).add(0.5).clamp(0, 1)
+    blend_watermark(pixels, alpha, y, x)
     return pixels.mul_(2.0).sub_(1.0)

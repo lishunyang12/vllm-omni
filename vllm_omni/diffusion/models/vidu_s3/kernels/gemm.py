@@ -30,6 +30,7 @@ def _quantize_groups(
     GROUP_SIZE: tl.constexpr,
     BLOCK_M: tl.constexpr,
     BLOCK_K: tl.constexpr,
+    SWIGLU: tl.constexpr,
 ):
     rows = tl.program_id(0).to(tl.int64) * BLOCK_M + tl.arange(0, BLOCK_M)
     group = tl.program_id(1).to(tl.int64)
@@ -37,7 +38,14 @@ def _quantize_groups(
     columns = group * GROUP_SIZE + lanes
     valid = (rows[:, None] < M) & (lanes[None, :] < GROUP_SIZE)
     offsets = rows[:, None] * K + columns[None, :]
-    values = tl.load(X + offsets, valid, other=0).to(tl.float32)
+    if SWIGLU:
+        gate_offset = offsets + rows[:, None] * K
+        gate = tl.load(X + gate_offset, valid, other=0).to(tl.float32)
+        up = tl.load(X + gate_offset + K, valid, other=0).to(tl.float32)
+        silu = tl.div_rn(gate, 1.0 + libdevice.exp(-gate))
+        values = (silu * up).to(X.dtype.element_ty, fp_downcast_rounding="rtne").to(tl.float32)
+    else:
+        values = tl.load(X + offsets, valid, other=0).to(tl.float32)
     amax = tl.reduce(tl.abs(values), axis=1, combine_fn=_maximum_with_nan)
     scale = tl.maximum(amax, 1.0e-6, propagate_nan=tl.PropagateNan.ALL) * (1.0 / 127.0)
     quantized = libdevice.nearbyint(tl.div_rn(values, scale[:, None]))
@@ -109,8 +117,10 @@ def _grouped_matmul(
     )
 
 
-def _quantize_rows(flat: Tensor, group_size: int) -> tuple[Tensor, Tensor]:
+def _quantize_rows(flat: Tensor, group_size: int, *, swiglu: bool = False) -> tuple[Tensor, Tensor]:
     m, k = flat.shape
+    if swiglu:
+        k //= 2
     groups = k // group_size
     quantized = torch.empty((m, k), device=flat.device, dtype=torch.int8)
     scales = torch.empty((m, groups), device=flat.device, dtype=torch.float32)
@@ -126,6 +136,7 @@ def _quantize_rows(flat: Tensor, group_size: int) -> tuple[Tensor, Tensor]:
             group_size,
             16,
             block_k,
+            swiglu,
             num_warps=4,
             enable_fp_fusion=False,
         )
@@ -178,21 +189,32 @@ def _int8_matmul(quantized, scales, weight, weight_scale, output):
     )
 
 
-def int8_linear(x: Tensor, weight: Tensor, weight_scale: Tensor) -> Tensor:
-    """Apply [N,K] INT8 weights with FP32 [N,K/G] scales; keep x's dtype and leading shape."""
+def int8_linear(
+    x: Tensor,
+    weight: Tensor,
+    weight_scale: Tensor,
+    *,
+    swiglu: bool = False,
+    output_dtype: torch.dtype | None = None,
+) -> Tensor:
+    """Apply groupwise INT8 weights, optionally fusing CUDA SwiGLU before quantization."""
     if (x.device.type != "npu" and not is_gpu_tensor(x)) or x.dtype not in (
         torch.float16,
         torch.bfloat16,
         torch.float32,
     ):
         raise ValueError("INT8 linear requires accelerator FP16, BF16 or FP32 activations")
-    k = x.shape[-1]
+    input_width = x.shape[-1]
+    if swiglu and (not x.is_cuda or input_width == 0 or input_width % 2):
+        raise ValueError("Fused SwiGLU requires CUDA and an even positive input width")
+    k = input_width // 2 if swiglu else input_width
     if weight.ndim != 2 or weight_scale.ndim != 2:
         raise ValueError("INT8 weights and scales must be two-dimensional")
     n, groups = weight_scale.shape
     if (
         weight.shape[0] != n
         or weight.shape[1] != k
+        or groups == 0
         or k % groups
         or weight.device != x.device
         or weight.dtype != torch.int8
@@ -202,18 +224,18 @@ def int8_linear(x: Tensor, weight: Tensor, weight_scale: Tensor) -> Tensor:
         or not weight_scale.is_contiguous()
     ):
         raise ValueError("INT8 weight/scale shapes, dtypes and contiguity must match the input")
-    flat = x.reshape(-1, k).contiguous()
+    flat = x.reshape(-1, input_width).contiguous()
     m = flat.shape[0]
     if x.device.type == "npu" and m:
         from vllm_omni.platforms.npu.models import vidu_s3
 
         grouped_weights = weight.view(n, groups, k // groups)
         output = vidu_s3.groupwise_int8_linear(flat, grouped_weights, weight_scale, min_amax=1.0e-6)
-        return output.reshape(*x.shape[:-1], n)
-    output = torch.empty((m, n), device=x.device, dtype=x.dtype)
+        return (output if output_dtype is None else output.to(output_dtype)).reshape(*x.shape[:-1], n)
+    output = torch.empty((m, n), device=x.device, dtype=output_dtype or x.dtype)
     if m:
         with current_omni_platform.device(x.device):
-            quantized, scales = _quantize_rows(flat, k // groups)
+            quantized, scales = _quantize_rows(flat, k // groups, swiglu=swiglu)
             _int8_matmul(quantized, scales, weight, weight_scale, output)
     return output.reshape(*x.shape[:-1], n)
 

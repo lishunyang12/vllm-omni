@@ -13,7 +13,7 @@ import torch
 from torch import Tensor, nn
 from torch.nn import functional as F
 
-from .utils import ascend_fast_mode
+from .utils import ascend_fast_mode, is_nvidia_sm90
 
 if TYPE_CHECKING:
     from .kernels.moe_gemm import ExpertRouting
@@ -95,9 +95,11 @@ class GatedMLP(nn.Module):
         quantized: bool = False,
         tp_group=None,
         dtype: torch.dtype | None = None,
+        fuse_quantized_swiglu: bool = False,
     ):
         super().__init__()
         self.tp_group = tp_group
+        self.fuse_quantized_swiglu = fuse_quantized_swiglu
         if tp_group is not None:
             import torch.distributed as dist
 
@@ -136,25 +138,37 @@ class GatedMLP(nn.Module):
 
     def forward(self, x: Tensor) -> Tensor:
         projected = self.linear_fc1(x)
-        if ascend_fast_mode(projected.device):
-            from vllm_omni.platforms.npu.models.vidu_s3 import fused_swiglu
-
-            hidden = fused_swiglu(projected).to(x.dtype)
-        elif projected.is_cuda:
-            from .kernels.fused import swiglu
-
-            hidden = swiglu(projected)
+        if (
+            self.fuse_quantized_swiglu
+            and type(self.linear_fc2) is Int8Linear
+            and self.linear_fc2.bias is None
+            and is_nvidia_sm90(projected.device)
+        ):
+            result = self.linear_fc2(
+                projected,
+                swiglu=True,
+                output_dtype=torch.float32 if self.tp_group is not None else None,
+            )
         else:
-            gate, up = projected.chunk(2, dim=-1)
-            hidden = (F.silu(gate.float()) * up.float()).to(x.dtype)
-        if self.tp_group is None:
-            return self.linear_fc2(hidden)
-        if isinstance(self.linear_fc2, Int8Linear):
-            hidden = hidden.float()
-        import torch.distributed as dist
+            if ascend_fast_mode(projected.device):
+                from vllm_omni.platforms.npu.models.vidu_s3 import fused_swiglu
 
-        result = self.linear_fc2(hidden).to(x.dtype)
-        dist.all_reduce(result, group=self.tp_group)
+                hidden = fused_swiglu(projected).to(x.dtype)
+            elif projected.is_cuda:
+                from .kernels.fused import swiglu
+
+                hidden = swiglu(projected)
+            else:
+                gate, up = projected.chunk(2, dim=-1)
+                hidden = (F.silu(gate.float()) * up.float()).to(x.dtype)
+            if self.tp_group is not None and isinstance(self.linear_fc2, Int8Linear):
+                hidden = hidden.float()
+            result = self.linear_fc2(hidden)
+        if self.tp_group is not None:
+            import torch.distributed as dist
+
+            result = result.to(x.dtype)
+            dist.all_reduce(result, group=self.tp_group)
         return result
 
 
@@ -210,11 +224,13 @@ class Int8Linear(nn.Module):
         self.group_size = group_size
         self.register_buffer("_native_weight_scale", None, persistent=False)
 
-    def forward(self, x: Tensor) -> Tensor:
+    def forward(self, x: Tensor, *, swiglu: bool = False, output_dtype: torch.dtype | None = None) -> Tensor:
         from .kernels.gemm import int8_linear
 
         if (
-            ascend_fast_mode(x.device)
+            not swiglu
+            and output_dtype is None
+            and ascend_fast_mode(x.device)
             and x.dtype in (torch.bfloat16, torch.float32)
             and x.numel()
             and self.group_size in (64, 128)
@@ -229,7 +245,7 @@ class Int8Linear(nn.Module):
             out = native_int8_linear(x, self.weight.T, self._native_weight_scale, self.group_size)
         else:
             weight = self.weight if self._native_weight_scale is None else self.weight.contiguous()
-            out = int8_linear(x, weight, self.weight_scale)
+            out = int8_linear(x, weight, self.weight_scale, swiglu=swiglu, output_dtype=output_dtype)
         return out if self.bias is None else out + self.bias
 
 
@@ -295,6 +311,16 @@ class GroupedW4A8Linear(nn.Module):
         )
         self.register_buffer("channel_scale", torch.empty(num_experts, out_features, dtype=torch.float32))
         self.register_buffer("inv_smooth", torch.empty(num_experts, padded, dtype=torch.float32))
+
+    def preexpand_for_inference(self) -> None:
+        """Replace packed CUDA buffers after strict checkpoint loading."""
+        if self.weight.dtype == torch.int8:
+            return
+        from .kernels.moe_gemm import expand_expert_weights
+
+        expanded = expand_expert_weights(self.weight, self.group_scale)
+        self.weight = expanded
+        self.group_scale = None
 
     def forward(self, x: Tensor, routing: ExpertRouting, *, gather: bool = False) -> Tensor:
         from .kernels.moe_gemm import grouped_w4a8_linear

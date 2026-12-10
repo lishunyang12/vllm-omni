@@ -27,6 +27,7 @@ from .utils import (
     heads_to_sequence,
     is_gpu_collective_backend,
     is_gpu_device,
+    is_nvidia_sm90,
     resolve_gpu_device,
     sequence_counts,
     sequence_to_heads,
@@ -54,6 +55,7 @@ class ViduS3DenseRefiner(nn.Module):
         task: str = "avatar",
         cp_group: dist.ProcessGroup | None = None,
         tp_group=None,
+        lossless_memory_fusions: bool = False,
     ) -> None:
         super().__init__()
         if task not in ("avatar", "editing"):
@@ -68,6 +70,7 @@ class ViduS3DenseRefiner(nn.Module):
             raise ValueError("Refiner requires a GPU or Ascend NPU device")
         self.task, self.gemm_backend, self.dtype = task, gemm_backend, torch.bfloat16
         self.cp_group = cp_group
+        lossless_memory_fusions = lossless_memory_fusions and is_nvidia_sm90(self.device)
 
         if path is None:
             raise ValueError("Refiner requires a checkpoint path")
@@ -115,6 +118,7 @@ class ViduS3DenseRefiner(nn.Module):
                     quantized=gemm_backend == "int8",
                     cp_group=cp_group,
                     tp_group=tp_group,
+                    lossless_memory_fusions=lossless_memory_fusions,
                 )
                 for _ in range(depth)
             )
@@ -355,8 +359,10 @@ class RefinerBlock(nn.Module):
         quantized: bool,
         cp_group=None,
         tp_group=None,
+        lossless_memory_fusions: bool = False,
     ):
         super().__init__()
+        self.lossless_memory_fusions = lossless_memory_fusions
         self.self_attention = RefinerAttention(
             hidden,
             heads,
@@ -364,7 +370,9 @@ class RefinerBlock(nn.Module):
             quantized=quantized,
             cp_group=cp_group,
         )
-        self.x_mlp = GatedMLP(hidden, ffn, quantized=quantized, dtype=torch.bfloat16, tp_group=tp_group)
+        self.x_mlp = GatedMLP(
+            hidden, ffn, quantized=quantized, dtype=torch.bfloat16, tp_group=tp_group, fuse_quantized_swiglu=avatar
+        )
         self.x_adamod = RefinerAdaLN(hidden)
         self.a_adamod = RefinerAdaLN(hidden) if avatar else None
         if avatar:
@@ -374,6 +382,7 @@ class RefinerBlock(nn.Module):
                 quantized=quantized,
                 dtype=torch.bfloat16,
                 tp_group=tp_group,
+                fuse_quantized_swiglu=True,
             )
 
     def precompute_adaln(self, embeddings: tuple[Tensor, ...]) -> None:
@@ -390,26 +399,36 @@ class RefinerBlock(nn.Module):
             self.register_buffer("a_modulation", values, persistent=False)
         self.x_adamod = self.a_adamod = None
 
+    @staticmethod
+    def _affine(x, scale, residual=None, *, selector=None):
+        from .kernels.refiner_affine import try_refiner_affine
+
+        fused = try_refiner_affine(x, scale, residual, selector)
+        if fused is not None:
+            return fused
+        return refiner_affine(x, scale, residual, selector=selector)
+
     def forward(self, video, audio, selector: Tensor | int, video_rope, audio_rope):
+        affine = self._affine if self.lossless_memory_fusions else refiner_affine
         xs, xg, xms, xmg = self.x_modulation.unbind(1)
         if isinstance(selector, int):
             xs, xg, xms, xmg = xs[selector], xg[selector], xms[selector], xmg[selector]
             selector = None
-        video_input = refiner_affine(video, xs, selector=selector)
+        video_input = affine(video, xs, selector=selector)
         audio_input = None
         if audio is not None:
             audio_attn_scale, ag, ams, amg = self.a_modulation.unbind(0)
-            audio_input = refiner_affine(audio, audio_attn_scale)
+            audio_input = affine(audio, audio_attn_scale)
         vx, ax = self.self_attention(video_input, audio_input, video_rope, audio_rope)
-        video = refiner_affine(vx, xg, video, selector=selector)
-        video_input = refiner_affine(video, xms, selector=selector)
+        video = affine(vx, xg, video, selector=selector)
+        video_input = affine(video, xms, selector=selector)
         video_update = self.x_mlp(video_input)
-        video = refiner_affine(video_update, xmg, video, selector=selector)
+        video = affine(video_update, xmg, video, selector=selector)
         if audio is not None:
-            audio = refiner_affine(ax, ag, audio)
-            audio_input = refiner_affine(audio, ams)
+            audio = affine(ax, ag, audio)
+            audio_input = affine(audio, ams)
             audio_update = self.a_mlp(audio_input)
-            audio = refiner_affine(audio_update, amg, audio)
+            audio = affine(audio_update, amg, audio)
         return video, audio
 
 
