@@ -14,7 +14,13 @@ from vllm_omni.diffusion.models.vidu_s3.kernels.decode_output import assemble_de
 from vllm_omni.diffusion.models.vidu_s3.kernels.rope import temporal_rotary, video_rotary
 from vllm_omni.diffusion.models.vidu_s3.kernels.shuffle_weighted_sum import shuffle_weighted_sum
 from vllm_omni.diffusion.models.vidu_s3.layers import GatedMLP, W4A8Linear
-from vllm_omni.diffusion.models.vidu_s3.moe_backbone import AvatarPositions, GroupedMLP, MoEAttention
+from vllm_omni.diffusion.models.vidu_s3.moe_backbone import (
+    AvatarAttentionWorkspace,
+    AvatarCaptionKV,
+    AvatarPositions,
+    GroupedMLP,
+    MoEAttention,
+)
 from vllm_omni.diffusion.models.vidu_s3.pipeline_vidu_s3 import rgb24_frames, watermarked_rgb24_frames
 from vllm_omni.diffusion.models.vidu_s3.utils import is_nvidia_sm90, watermark_frames
 
@@ -108,7 +114,9 @@ def test_avatar_workspace_keeps_attention_and_returned_kv_exact(sm90_device):
         (rand(16, heads, dim), rand(16, heads, dim), rand(5, heads, dim), rand(5, heads, dim)) for _ in range(2)
     )
     caption = rand(11, heads * dim)
-    workspace, baseline_caption, cached_caption = {}, [], []
+    workspace: AvatarAttentionWorkspace = {}
+    baseline_caption: list[AvatarCaptionKV] = []
+    cached_caption: list[AvatarCaptionKV] = []
     for _ in range(3):
         x, audio = rand(16, heads * dim), rand(5, heads * dim)
         old_workspace = workspace.get("video_kv")
