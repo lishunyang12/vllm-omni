@@ -42,6 +42,8 @@ from .utils import (
 )
 from .weights import load_weights, resolve_checkpoint
 
+_AVATAR_KV_WORKSPACE_MAX_BYTES = 4 << 30
+
 
 class EditingWindow(NamedTuple):
     positions: EditingPositions
@@ -273,7 +275,15 @@ class ViduS3MoEBackbone(nn.Module):
             video = noise.to(self.device).reshape(1, frames, height, width, channels).permute(0, 4, 1, 2, 3)
             avatar_workspaces: tuple[AvatarAttentionWorkspace, ...] | None = None
             if self.reuse_avatar_kv and self.history[0] and not refs and len(self.timesteps) > 2:
-                avatar_workspaces = tuple({} for _ in self.vidu_blocks)
+                history = self.history[0]
+                video_rows = sum(len(video_k) for video_k, _, _, _ in history) + frames * height * width
+                history_audio_rows = sum(len(audio_k) for _, _, audio_k, _ in history)
+                audio_rows = 2 * history_audio_rows + audio.shape[-1]
+                key = history[0][0]
+                kv_row_bytes = 2 * math.prod(key.shape[1:]) * key.element_size()
+                workspace_bytes = (video_rows + audio_rows + len(prompt)) * kv_row_bytes * len(self.vidu_blocks)
+                if workspace_bytes <= _AVATAR_KV_WORKSPACE_MAX_BYTES:
+                    avatar_workspaces = tuple({} for _ in self.vidu_blocks)
             window = None
             if not avatar and len(self.timesteps) > 2:
                 history = self.history
