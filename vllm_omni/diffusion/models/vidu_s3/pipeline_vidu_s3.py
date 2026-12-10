@@ -176,7 +176,7 @@ class ViduS3Pipeline(nn.Module, SupportImageInput, SupportAudioInput, SupportAud
             Avatar Pro TP4 expert weight expansion at backbone loading on NVIDIA SM90.
             Use "off" (default) or "all". Expanded experts use more GPU memory.
         lossless_memory_fusions (bool):
-            Fuse Avatar VAE, refiner and RGB packing operations on NVIDIA SM90 (default False).
+            Fuse Avatar VAE, refiner, attention staging and RGB packing on NVIDIA SM90 (default False).
         keep_models_resident (bool):
             Keep the VAE, backbone and refiner loaded between stages and
             requests. Mini defaults to whether every rank's device has room for
@@ -420,6 +420,7 @@ class ViduS3Pipeline(nn.Module, SupportImageInput, SupportAudioInput, SupportAud
                     task=self.task,
                     tp_group=world.device_group,
                     preexpand_moe_weights=self.preexpand_moe_weights,
+                    reuse_avatar_kv=self.lossless_memory_fusions,
                 )
         from .dense_backbone import ViduS3DenseBackbone
 

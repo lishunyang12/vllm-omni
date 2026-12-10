@@ -11,6 +11,8 @@ from vllm.triton_utils import tl, triton
 
 from vllm_omni.platforms import current_omni_platform
 
+from ..utils import is_nvidia_sm90
+
 
 @triton.jit(do_not_specialize=["rows", "weight_stride0", "weight_stride1"])
 def _shuffle_weighted_sum_kernel(
@@ -56,6 +58,8 @@ def shuffle_weighted_sum(
     output: torch.Tensor,
     permutation: torch.Tensor,
     weights: torch.Tensor,
+    *,
+    wide_tile: bool = False,
 ) -> None:
     """Sum mapped rows with per-slot weights, skipping inactive permutation entries.
 
@@ -79,6 +83,8 @@ def shuffle_weighted_sum(
     topk = permutation.shape[1]
     rows = inputs.shape[0]
     block = max(16, triton.next_power_of_2(hidden) if hidden <= 1024 else 128)
+    if wide_tile and tokens >= 2304 and hidden == 4096 and topk == 8 and is_nvidia_sm90(inputs.device):
+        block = 512
     n_col_blocks = triton.cdiv(hidden, block)
     with current_omni_platform.device(inputs.device):
         _shuffle_weighted_sum_kernel[(tokens, n_col_blocks)](
