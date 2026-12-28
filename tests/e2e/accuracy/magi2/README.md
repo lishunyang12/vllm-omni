@@ -14,17 +14,18 @@ D01 and D02 use the first frames described in their prompts. D05 uses only a str
 See the [SandAI license note](../../../../.agents/skills/MAGI2-SOURCES.md#license)
 for the terms recorded with these inputs.
 
-The MP4s are original API downloads from [Omni 3be1ab7](https://github.com/Inferact/vllm-omni-sm2/commit/3be1ab7403a6b9046ee92294f8d0c1178917777f)
-using checkpoint revision `6dd70cc13683a759fb31d996ea670884b77bc5f6`,
-BF16, FA4 and Turbo. The four- and eight-B300 runs produced identical files
+The MP4s came directly from the vLLM-Omni API at revision
+`3be1ab7403a6b9046ee92294f8d0c1178917777f` using checkpoint revision
+`6dd70cc13683a759fb31d996ea670884b77bc5f6`, BF16, FA4 and Turbo.
+The four- and eight-B300 runs produced identical files
 for these three requests. Each has 250 frames at 25 fps and 44.1 kHz stereo audio.
 
-[Assemble the checkpoint and companion models](../../../../recipes/SandAI/MAGI-2-B300.md#prepare-the-checkpoint)
+[Assemble the checkpoint and companion models](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#prepare-the-checkpoint)
 before starting the server.
 The archived MP4s document the earlier revision. Check that the weight
 revisions and inference settings match before expecting identical bytes.
 
-Start the [eight-B300 server with a resident transformer](../../../../recipes/SandAI/MAGI-2-B300.md#online-serving).
+Start the [eight-B300 server with a resident transformer](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#online-serving).
 From the repo root, use Bash, curl and jq to generate only the candidate.
 The saved videos stay in `videos/`. If your checkout contains LFS pointers,
 run `git lfs pull --include="tests/e2e/accuracy/magi2/videos/*.mp4"` first.

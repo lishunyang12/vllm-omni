@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
-"""Fixed-work MAGI-2 Base benchmark. See recipes/SandAI/MAGI-2-B300.md.
+"""Fixed-work MAGI-2 benchmark.
 
 Run unchanged on both code revisions. Times include the complete pipeline
 through raw RGB and stereo output. Hashing and file writes are untimed.
+
+See the B300 guide for setup instructions.
+https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md
 """
 
 from __future__ import annotations

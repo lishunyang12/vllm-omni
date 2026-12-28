@@ -680,7 +680,7 @@ device slot after the FFN side stream has joined the compute stream.
 
 #### Paired query work on B300
 
-In the [eight-B300 resident configuration](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-B300.md#online-serving),
+In the [eight-B300 resident configuration](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#online-serving),
 eligible workers using copy-engine exchange can lend a short query suffix
 to a faster peer. Each worker still owns its original output rows. Helpers
 return BF16 values and FP32 log-sum-exp to the owner before sink correction.
@@ -699,7 +699,7 @@ For both schedules the worker checks BF16 operands before power-of-two
 scaling. It preserves signed zeros and accepts nonzero values with unbiased
 exponents from −40 to 8. It shifts Q and K by 12 exponent steps and
 reduces the attention scale by a factor of 2²⁴. Out-of-range values keep
-the original operands. See [adaptive FA4 query scheduling on B300](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-B300.md#adaptive-fa4-query-scheduling-on-b300)
+the original operands. See [adaptive FA4 query scheduling on B300](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#adaptive-fa4-query-scheduling-on-b300)
 for eligibility and fallback behavior.
 
 ## Reference Implementations

@@ -242,7 +242,7 @@ The following tables show which models support each feature:
 | **MiniMax-H3** ([FastH3 single-card guide](https://github.com/vllm-project/vllm-omni/blob/main/recipes/FastVideo/FastH3%20RefOmni%20Single%20Card.md)) | ✅ (FL2VA) | ✅ | ✅ | ❌ | ✅ (DiT/TE) | ❌ | ✅ | ✅ | ✅ (tile) | ✅ (DiT) | ❌ |
 | **[Regenerate IC](https://github.com/vllm-project/vllm-omni/blob/main/recipes/Efficient-Large-Model/Open-H3-Regenerate-2K-IC-B300.md)** | ❌ | ❌ | ❓ | ❌ | ❓ | ❓ | ❓ | ❌ (DiT) | ❓ | ❌ | ❌ |
 | **PAN 2 T2V I2V**            |     ❌     |     ✅      | ✅ (Ulysses only)<sup>6</sup> |       ✅        |         ✅         |         ❌         |   ✅    |             ✅             |      ✅ (decode)      |       ❓        |        ❌         |
-| **[MAGI-2](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-B300.md)** · [MUSA](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-MUSA-MTTS5000.md) · [950DT](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-NPU-950DT.md) · [910B](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-NPU-910B.md) | ❌ | ✅ (1 request) | ✅ (Ulysses, Ring or AllGather-KV) | ❌ | ✅ (DiT/TE) | ❌ | ✅ (see HSDP limits) | ✅ (rank-local DLO) | ✅ (Turbo decode) | ✅ (routed experts) | ✅ (1 request) |
+| **[MAGI-2](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md)** · [MUSA](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-MUSA-MTTS5000.md) · [950DT](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-NPU-950DT.md) · [910B](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-NPU-910B.md) | ❌ | ✅ (1 request) | ✅ (Ulysses, Ring or AllGather-KV) | ❌ | ✅ (DiT/TE) | ❌ | ✅ (see HSDP limits) | ✅ (rank-local DLO) | ✅ (Turbo decode) | ✅ (routed experts) | ✅ (1 request) |
 | **MAGI-2 Preview**           |     ❌     |     ✅      |      ✅ (Ulysses)       |    ✅ (2-way)   |         ✅         |         ❌         |   ✅    | ✅ (1-GPU/LW; DLO DP-AG/SP no-AG) |       ✅ (tile)       |       ❌        |        ❌         |
 | **SANA-WM**                  |     ❌     |     ❌      |          ❌<sup>5</sup> |       ✅        |         ✅         |         ❌         |   ❌    |             ❌             |          ❌           |       ❌        |        ❌         |
 | **[Hy-Nomas](https://github.com/vllm-project/vllm-omni/blob/main/recipes/Tencent/Hy-Nomas.md)** (Diffusers-format weights) | ❌ | ❌ | ✅ (Ulysses only) | ❌ | ❌ | ❌ | ❌ | ✅ (module only) | ❌ | ✅ (PixelUMM FP8 only) | ❌ |
@@ -292,8 +292,8 @@ The following tables show which models support each feature:
 
 > Helios and MAGI-2 require `max_num_seqs=1` for step execution.
 
-> MAGI-2 Base MUSA supports BF16 and W8A8-FP8 (Block-128). See the
-> [MUSA recipe](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-MUSA-MTTS5000.md).
+> On MUSA, MAGI-2 supports BF16 and W8A8-FP8 (Block-128). See the
+> [MUSA recipe](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-MUSA-MTTS5000.md).
 
 > MAGI-2 can select [RainFusion](diffusion/attention_backends/rainfusion.md)
 > through `--diffusion-attention-config` for BF16 sparse attention on A2/A3 or

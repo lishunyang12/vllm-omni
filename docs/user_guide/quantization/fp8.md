@@ -32,11 +32,11 @@ the resulting banks and scales in host memory. With SP and HSDP, choose
 checkpoint and runtime dtypes to match. No calibration file,
 `ignored_layers` or block-size override is used for this model.
 
-On MUSA, MAGI-2 Base also supports the serialized W8A8-FP8 (Block-128)
+On MUSA, MAGI-2 also supports the serialized W8A8-FP8 (Block-128)
 checkpoint; attention QKV/output projections and routed experts run the
 W8A8-FP8 (Block-128) path, while dense MLP and other 2D MoE projections use
 reference block-128 dequantization. See the
-[MUSA recipe](../../../recipes/SandAI/MAGI-2-MUSA-MTTS5000.md#w8a8-fp8-block-128).
+[MUSA recipe](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-MUSA-MTTS5000.md#w8a8-fp8-block-128).
 
 ## Hardware Support
 

@@ -438,13 +438,13 @@ declare latent-mask editing support reject these fields.
 MAGI-2 defaults to 720p, 16:9, 25 fps and 10 seconds. Set `fps` to
 `12.5` or `25` and select `540p` or `720p` independently in `extra_params`.
 Alternatively, specify `size` using one of the
-[native dimensions](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-B300.md#output-sizes-and-timing).
+[native dimensions](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#output-sizes-and-timing).
 For example, `size=896x512` selects 540p at 16:9. The same options apply
 to text, first-frame and mixed-reference requests.
 
 Prepare [`sand-ai/MAGI-2`](https://huggingface.co/sand-ai/MAGI-2) and its encoders
-using the [checkpoint instructions](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-B300.md#prepare-the-checkpoint).
-Start the [MAGI-2 server on eight B300s](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-B300.md#online-serving).
+using the [checkpoint instructions](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#prepare-the-checkpoint).
+Start the [MAGI-2 server on eight B300s](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#online-serving).
 In Bash with `curl` and `jq`, define this helper once for generation and
 editing. It submits `POST /v1/videos`, polls `GET /v1/videos/{id}` and
 downloads `GET /v1/videos/{id}/content` only when the job completes.

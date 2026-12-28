@@ -24,7 +24,7 @@ A unified script for text-to-video generation. Supports multiple models with mod
 
 MAGI-2 defaults to 10 seconds at 720p and 25 fps. Use
 `--fps 12.5 --extra-body '{"resolution":"540p"}'` for 125 frames at
-896×512 with stereo audio. The [Base recipe](../../../recipes/SandAI/MAGI-2-B300.md#offline-generation)
+896×512 with stereo audio. The [MAGI-2 recipe](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#offline-generation)
 covers all six aspect ratios and both frame rates.
 
 MAGI-2 native Preview setup, four-GPU topology and DLO choices, request

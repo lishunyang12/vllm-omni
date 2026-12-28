@@ -35,7 +35,7 @@ This folder provides a unified CLI script for image-to-video generation using vL
 
 MAGI-2 defaults to 720p and 25 fps. Use
 `--fps 12.5 --extra-body '{"resolution":"540p"}'` for 896×512 at 12.5 fps.
-See the [Base recipe](../../../recipes/SandAI/MAGI-2-B300.md#offline-generation)
+See the [MAGI-2 recipe](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#offline-generation)
 for first-frame and mixed-reference examples with stereo audio.
 
 MAGI-2 native Preview setup, four-GPU topology and DLO choices, I2VA commands,

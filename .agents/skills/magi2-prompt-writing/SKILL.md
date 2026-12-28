@@ -124,7 +124,7 @@ the schemas allow it. The request must be sent with the same `seconds`.
 Send the JSON caption itself as the request's prompt. The pipeline recognizes
 a JSON caption and renders it to the Markdown the model was trained on, exactly
 as the reference does; do not convert it by hand.
-[`recipes/SandAI/MAGI-2-B300.md`](../../../recipes/SandAI/MAGI-2-B300.md) has
+The [MAGI-2 B300 guide](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md) has
 the offline and online commands.
 
 A caption fixes the content, and the seed fixes the noise: the same caption

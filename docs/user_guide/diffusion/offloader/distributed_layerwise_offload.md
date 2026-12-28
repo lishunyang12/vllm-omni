@@ -144,7 +144,7 @@ transfer to be `rank-local`.
 
 ## MAGI-2
 
-The [eight-B300 serving recipe](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-B300.md#online-serving)
+The [eight-B300 serving recipe](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#online-serving)
 keeps the transformer resident on the GPUs and leaves DLO disabled.
 For the rank-local weight lifecycle and transfer constraints, see the
 [DLO design](../../../design/feature/offloader/distributed_layerwise_offload.md#immutable-whole-blocks).

@@ -2,9 +2,11 @@
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
 """Prepare one frozen MAGI-2 workload for comparing serial and parallel reference encoders.
 
-Use the assets from recipes/SandAI/MAGI-2-B300.md. Paths in cases.json and
-manifest.json are relative to the output directory. Reuse this directory for
-all runs so FFmpeg version differences cannot change the inputs.
+Use the assets described in the MAGI-2 B300 guide.
+https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md
+
+Paths in cases.json and manifest.json are relative to the output directory.
+Reuse this directory for all runs so FFmpeg version differences cannot change the inputs.
 """
 
 from __future__ import annotations

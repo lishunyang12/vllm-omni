@@ -108,8 +108,8 @@ Reference images and clips stay dense by default. With positive
 grids. Images use that rate and clips use the video rate. Audio and text
 remain protected. MAGI-2 uses one policy for the whole request.
 Leave `start_step` and `end_step` at zero. See the optional RainFusion
-sections in `recipes/SandAI/MAGI-2-NPU-910B.md` and
-`recipes/SandAI/MAGI-2-NPU-950DT.md` for examples.
+sections in [Ascend 910B](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-NPU-910B.md#optional-rainfusion-attention) and
+[Ascend 950DT](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-NPU-950DT.md#optional-rainfusion-attention) for examples.
 
 ## Wan2.2 T2V quantization on Ascend
 
