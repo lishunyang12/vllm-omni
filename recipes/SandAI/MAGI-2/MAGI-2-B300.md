@@ -120,29 +120,21 @@ VLLM_WORKER_MULTIPROC_METHOD=spawn \
 ```
 
 In another terminal on the same host, [submit a request](#http-api-examples).
-The server handles all seven modes without a restart.
-
-### Choose attention for your workload
-
-Keep native BF16 and Dense for all three inputs. In the
-[four-second MAGI-2-Dev runs](MAGI-2-CUDA.md#four-second-serving-measurements),
-text and first-frame generation each took **under 30 seconds** (28.84 s
-and 29.62 s). Mixed references took 49.46 s. Peak sampled device memory
-was 191.21 GiB per GPU. Measure your longest input before serving it.
+The server handles all seven modes without a restart. Warm up the server
+before timing requests. Measure peak memory during startup and generation,
+including your longest input.
 
 ### How the eight workers share the model
 
 The text encoder shards Qwen's language weights across the eight workers
 and gathers each projection before applying it. The command requests
 eight-way VAE patch parallelism (VPP8). When every CUDA worker has at least
-200 GiB of total memory, the pipeline disables distributed tiling at decode
-time. On eight B300s, each rank decoded all nine chunks of the 10-second
-D05 example. Only rank zero kept the video and decoded the audio.
+200 GiB of total memory, the pipeline disables distributed tiling and each
+worker decodes the video locally. Only rank zero returns the video and
+decodes the audio.
 
 [Reference parallelism and Wan VAE encoding](#parallel-encoding-for-one-request)
-default to one rank each, independently of VPP. Supported B300 installations
-default to FA4. See [reference arithmetic](#arithmetic-and-component-residency)
-for FA2 parity checks.
+default to one rank each, independently of VPP.
 
 ### Request and step modes
 
@@ -309,31 +301,9 @@ Otherwise they use NCCL. To test the ordinary transport, pass
 `--ulysses-a2a-backend copy_engine` explicitly makes missing transport
 support an error.
 
-### Adaptive FA4 query scheduling on B300
-
-The default CUDA path uses the shared FlashAttention resolver. For eligible
-long BF16 sequences, the SM103 path checks the installed FA4 interface,
-device geometry, head layout and kernel schedule. With unchunked copy-engine
-exchange, a U8 worker can share a suffix of its local queries with a faster peer.
-The [sequence parallel contract](../../../docs/design/feature/sequence_parallel.md#magi-2-ownership)
-describes the numerical checks and rank agreement. Unsupported shapes use
-ordinary attention.
-
-### Routed experts
-
-The U8 layout uses two local expert heads of width 512, eight
-routes per head, contiguous BF16 weights and Triton tensor memory accelerator
-(TMA) gather support on SM103. The rank estimates usable memory from free
-device memory, its allocator pool and its process limit. At least 25 GiB of
-headroom permits a 16 GiB padded intermediate. At least 7 GiB permits 4 GiB.
-These limits leave room for FP32 outputs and sorting. Below that threshold,
-or on an incompatible layout, the regular grouped kernels remain available.
-
-A compatible `nvcc` can build native kernels at first use. The fused expert
-bank verifies its activation once per device before using a shared tile for
-both projections. If verification fails, separate projections remain available.
-Missing native build support keeps the Triton fallback. Initial compilation
-and numerical checks can affect the first request.
+The default CUDA path uses the shared FlashAttention resolver. See the
+[sequence parallel contract](../../../docs/design/feature/sequence_parallel.md#magi-2-ownership)
+for how workers share tokens and expert heads.
 
 ### Arithmetic and component residency
 
@@ -389,7 +359,7 @@ expert parallelism disabled.
 | --- | --- | --- |
 | Overlap | Add `--ulysses-overlap-chunks 2` | Requires strict pure Ulysses and copy-engine support. The chunk count must divide local query heads. Each new layout compares the first result across all ranks with plain copy-engine exchange. A mismatch selects the plain exchange. |
 | Encoder TP | `--text-encoder-tp-size 2` | Use 1, 2, 4 or 8 dividing the worker group. The first group shares text projections. Only its owner runs the vision tower. |
-| VAE parallel decode | `--vae-patch-parallel-size 8` | Requested degree must not exceed TP × SP. See the [B300 decode policy](#eight-b300-workers-with-a-resident-transformer). |
+| VAE parallel decode | `--vae-patch-parallel-size 8` | Requested degree must not exceed TP × SP. See [how the workers share decoding](#how-the-eight-workers-share-the-model). |
 | Alternate decode | Wan decoder | Requires VAE patch decode off. Encoder tiling is independent. |
 | FP8 W8A8 | `--diffusion-quantization-config '{"moe":"fp8_per_channel"}'` | [FlashInfer routed experts](MAGI-2-CUDA.md#switch-precision) with FP8 weights and activations. Recheck accuracy. |
 | HSDP | `--use-hsdp --hsdp-shard-size 8 --hsdp-weight-load-strategy full` with U8 | TP1, no offload. With SP > 1 the expert banks remain rank-local. Standalone SP1 requires a pre-sharded checkpoint. |
@@ -423,8 +393,7 @@ to compare a new run with the existing service outputs.
 
 For new runs, [prepare the checkpoint](#prepare-the-checkpoint) using
 [`sand-ai/MAGI-2`](https://huggingface.co/sand-ai/MAGI-2) and its companion models.
-Use the same model files for each comparison. The published measurements
-use development weights. Measure your release checkpoint separately.
+Use the same model files for each comparison.
 
 Run from the repository root. Use the [bundled inputs](../../../tests/e2e/accuracy/magi2/inputs/)
 and generate the two synthetic clips once. Reuse all five files for
@@ -475,9 +444,7 @@ and 441,344 samples per audio channel.
 Use the same five files for the nine-case reference benchmark, covering
 the first frame, reordered image, video and audio groups, mixed soundtracks
 and a 12-second video. The script runs eight copy-engine workers, requests
-Turbo VPP8 and keeps the text encoder and codecs resident. On these eight
-B300s, every rank has at least 200 GiB of total memory, so residency is
-already the default and each rank decodes every chunk locally.
+Turbo VPP8 and keeps the text encoder and codecs resident.
 
 ```bash
 scripts=tests/dfx/perf/scripts

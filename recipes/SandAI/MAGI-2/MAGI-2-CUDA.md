@@ -13,12 +13,13 @@ change precision.
 | [H200](MAGI-2-H200.md#start-a-server) | FlashInfer FP8 W8A8 | 8 resident, 32 streamed | 38.52 GiB |
 | [RTX PRO 6000 Blackwell Server Edition](MAGI-2-RTX-PRO-6000.md#start-a-server) | FlashInfer NVFP4 W4A4 | 8 resident, 32 streamed | 32.74 GiB |
 | [B200](MAGI-2-B200.md#start-a-server) | FlashInfer BF16 | All 40 resident | 173.14 GiB |
-| [B300](MAGI-2-B300.md#online-serving) | Native BF16 | All 40 resident | 191.21 GiB |
+| [B300](MAGI-2-B300.md#online-serving) | Native BF16 | All 40 resident | — |
 
 Each peak is the largest device memory sample on any of the eight GPUs
 during the [three four-second requests](#four-second-serving-measurements)
-with MAGI-2-Dev. Loading can require more memory. Measure both startup
-and your longest request before choosing a GPU capacity.
+with MAGI-2-Dev. The table has no peak measurement for B300.
+Loading can require more memory. Measure both startup and your longest
+request before choosing a GPU capacity.
 
 - **Disk** — Reserve about 955 GiB for the shared checkpoint.
 - **Host RAM** — FlashInfer stages about 108 GiB of BF16 experts per worker
@@ -26,6 +27,11 @@ and your longest request before choosing a GPU capacity.
   buffers and [distributed layerwise offload](#precision-and-memory) (DLO).
 - **GPU memory** — The three offloaded profiles stream 32 layers from
   the host. B200 and B300 keep all 40 layers on the GPUs.
+
+Keep `--enforce-eager` when using FlashInfer experts, including BF16.
+The native BF16 configuration can omit the flag. The MAGI-2 transformer
+still runs eagerly in that configuration. Keep `--fa-deterministic` off
+when using FlashInfer.
 
 For one service handling all three inputs, use Dense on H100, H200, B200
 and B300. On RTX PRO 6000, [try Sol-Attn](#sol-serving-results) after the
@@ -132,7 +138,6 @@ or layer placement requires restarting the server.
 | H100 / H200 | Sol-Attn | Sol-Attn | Dense |
 | RTX PRO 6000 | Sol-Attn | Sol-Attn | Sol-Attn |
 | B200 | Sol-Attn | Sol-Attn | Dense |
-| B300 | Dense | Dense | Dense |
 
 Use the table to choose which backend to test first. Compare the outputs
 at the same seed and check that the sparse result meets your quality requirements.
@@ -153,7 +158,7 @@ Dense. Sol-Attn and FlashInfer experts both require `--fa-deterministic` to be o
 These results use **MAGI-2-Dev**. Each value is one server measurement
 in seconds after warmup. Each pair shows **Dense → Sol-Attn** with the same
 GPU model, software build, expert format, placement and input. Paired runs
-could use different hosts. B300 has Dense results only.
+could use different hosts.
 
 | Eight GPUs | Text (s) | First frame (s) | Mixed references (s) |
 | --- | ---: | ---: | ---: |
@@ -161,7 +166,6 @@ could use different hosts. B300 has Dense results only.
 | H200 | 62.30 → **50.73** | 63.06 → **58.23** | **99.42** → 107.22 |
 | RTX PRO 6000 | 128.97 → **79.32** | 145.56 → **84.33** | 229.60 → **180.46** |
 | B200 | 31.72 → **25.12** | 32.10 → **30.68** | **54.48** → 79.76 |
-| B300 | 28.84 | 29.62 | 49.46 |
 
 On RTX PRO 6000, the geometric mean across the three requests fell from
 162.74 s to 106.47 s, a **34.6% reduction**. On H100 and H200, Sol-Attn
