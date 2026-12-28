@@ -23,7 +23,7 @@ Allow about **955 GiB of disk space** in a writable directory. All expert
 formats use the same BF16 downloads. Even text-only requests need the
 full directory, including the visual and audio codecs.
 
-```bash
+```console
 hf download sand-ai/MAGI-2 --local-dir /models/MAGI-2
 hf download Qwen/Qwen3.5-27B --local-dir /models/MAGI-2/text_encoder
 hf download Wan-AI/Wan2.2-TI2V-5B Wan2.2_VAE.pth --local-dir /models/MAGI-2/vae
@@ -47,6 +47,4 @@ targets. The server takes the root path `/models/MAGI-2`.
 2. In another terminal on the same host, [submit a text prompt and download the MP4](MAGI-2-requests.md#text). No media files are needed.
 3. [Verify video and audio](MAGI-2-requests.md#check-the-output). Then try a [locked first frame](MAGI-2-requests.md#first-frame) or [mixed references](MAGI-2-requests.md#mixed-refs) on supported hardware.
 
-For NVIDIA deployments, [compare attention backends](MAGI-2-CUDA.md#tune-for-your-workload)
-and [check memory requirements](MAGI-2-CUDA.md#precision-and-memory)
-before increasing clip length or changing expert precision.
+[Compare measured NVIDIA latency and peak GPU memory](MAGI-2-CUDA.md#four-second-serving-measurements).

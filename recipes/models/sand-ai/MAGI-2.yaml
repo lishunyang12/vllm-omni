@@ -34,7 +34,7 @@ meta:
     ascend_950dt: *native
     ascend_950pr_8x: *native
   hardware:
-    b300: supported
+    b300: verified
     ascend_910b: verified
     ascend_950dt: verified
     h100: verified
@@ -98,7 +98,7 @@ omni:
   variant_label: "Variant"
   variant_hint: "Check the recommended variant after changing hardware. All variants use the same BF16 checkpoint. Restart after a precision change."
   task_label: "Request Mode"
-  task_hint: "Start with Text and cURL. See Client usage to download the MP4. For Bench with media or masks, define the helpers under Measure serving performance first."
+  task_hint: "Submit a request with cURL. To check its status and server time, replace VIDEO_ID in Bench with the id from the response."
   tasks:
     - id: t2v
       key: t2va
@@ -115,25 +115,8 @@ omni:
           -F 'fps=25' \
           -F 'num_inference_steps=16' \
           -F 'seed=42' \
-          -o t2va.job.json &&
-        jq -er '.id' t2va.job.json
-      benchmark: |
-        python3 "${OMNI_ROOT:-.}/benchmarks/diffusion/diffusion_benchmark_serving.py" \
-          --model /models/MAGI-2 \
-          --host localhost \
-          --port 8000 \
-          --endpoint /v1/videos \
-          --dataset random \
-          --task t2v \
-          --num-prompts 3 \
-          --max-concurrency 1 \
-          --warmup-requests 1 \
-          --warmup-concurrency 1 \
-          --warmup-num-inference-steps 16 \
-          --seed 42 \
-          --video-job-timeout 7200 \
-          --random-request-config '[{"width":1280,"height":720,"prompt":"Wind moves the branches in a blue forest. Leaves rustle and a bird calls.","num_inference_steps":16,"num_frames":102,"fps":25,"weight":1}]' \
-          --extra-body '{"seconds":4,"num_frames":102}'
+          -o t2va.job.json
+      benchmark: &job_status "curl --noproxy localhost -fsS http://localhost:8000/v1/videos/VIDEO_ID"
 
     - id: i2v
       key: i2va_first
@@ -152,28 +135,8 @@ omni:
           -F 'seed=42' \
           -F 'input_references=@first.jpeg' \
           -F 'extra_params={"first_frame":0}' \
-          -o i2va_first.job.json &&
-        jq -er '.id' i2va_first.job.json
-      benchmark: |
-        python3 "${OMNI_ROOT:-.}/benchmarks/diffusion/diffusion_benchmark_serving.py" \
-          --model /models/MAGI-2 \
-          --host localhost \
-          --port 8000 \
-          --endpoint /v1/videos \
-          --dataset custom \
-          --dataset-path "$(magi2_case 'The camera moves slowly toward the clearing. Leaves rustle overhead.' first.jpeg)" \
-          --task i2v \
-          --num-prompts 3 \
-          --max-concurrency 1 \
-          --warmup-requests 1 \
-          --warmup-concurrency 1 \
-          --warmup-num-inference-steps 16 \
-          --seed 42 \
-          --video-job-timeout 7200 \
-          --width 1280 \
-          --height 720 \
-          --num-inference-steps 16 \
-          --extra-body '{"seconds":4,"fps":25,"num_frames":102,"extra_params":"{\"first_frame\":0}"}'
+          -o i2va_first.job.json
+      benchmark: *job_status
 
     - id: ti2v
       key: ref_image
@@ -192,28 +155,8 @@ omni:
           -F 'seed=42' \
           -F 'input_references=@first.jpeg' \
           -F 'extra_params={"first_frame":false,"reference_groups":[{"image":0}]}' \
-          -o ref_image.job.json &&
-        jq -er '.id' ref_image.job.json
-      benchmark: |
-        python3 "${OMNI_ROOT:-.}/benchmarks/diffusion/diffusion_benchmark_serving.py" \
-          --model /models/MAGI-2 \
-          --host localhost \
-          --port 8000 \
-          --endpoint /v1/videos \
-          --dataset custom \
-          --dataset-path "$(magi2_case 'A paper diorama borrows the forest colors of ref_1. A breeze moves the paper leaves.' first.jpeg)" \
-          --task ti2v \
-          --num-prompts 3 \
-          --max-concurrency 1 \
-          --warmup-requests 1 \
-          --warmup-concurrency 1 \
-          --warmup-num-inference-steps 16 \
-          --seed 42 \
-          --video-job-timeout 7200 \
-          --width 1280 \
-          --height 720 \
-          --num-inference-steps 16 \
-          --extra-body '{"seconds":4,"fps":25,"num_frames":102,"extra_params":"{\"first_frame\":false,\"reference_groups\":[{\"image\":0}]}"}'
+          -o ref_image.job.json
+      benchmark: *job_status
 
     - id: ti2v
       key: ref_audio
@@ -232,28 +175,8 @@ omni:
           -F 'seed=42' \
           -F 'input_references=@sound.wav' \
           -F 'extra_params={"first_frame":false,"reference_groups":[{"audio":0}]}' \
-          -o ref_audio.job.json &&
-        jq -er '.id' ref_audio.job.json
-      benchmark: |
-        python3 "${OMNI_ROOT:-.}/benchmarks/diffusion/diffusion_benchmark_serving.py" \
-          --model /models/MAGI-2 \
-          --host localhost \
-          --port 8000 \
-          --endpoint /v1/videos \
-          --dataset custom \
-          --dataset-path "$(magi2_case 'Dew falls from a leaf in time with the sound in ref_1.' sound.wav)" \
-          --task t2v \
-          --num-prompts 3 \
-          --max-concurrency 1 \
-          --warmup-requests 1 \
-          --warmup-concurrency 1 \
-          --warmup-num-inference-steps 16 \
-          --seed 42 \
-          --video-job-timeout 7200 \
-          --width 1280 \
-          --height 720 \
-          --num-inference-steps 16 \
-          --extra-body '{"seconds":4,"fps":25,"num_frames":102,"extra_params":"{\"first_frame\":false,\"reference_groups\":[{\"audio\":0}]}"}'
+          -o ref_audio.job.json
+      benchmark: *job_status
 
     - id: ti2v
       key: ref_video
@@ -272,28 +195,8 @@ omni:
           -F 'seed=42' \
           -F 'input_references=@clip.mp4' \
           -F 'extra_params={"first_frame":false,"reference_groups":[{"video":0}]}' \
-          -o ref_video.job.json &&
-        jq -er '.id' ref_video.job.json
-      benchmark: |
-        python3 "${OMNI_ROOT:-.}/benchmarks/diffusion/diffusion_benchmark_serving.py" \
-          --model /models/MAGI-2 \
-          --host localhost \
-          --port 8000 \
-          --endpoint /v1/videos \
-          --dataset custom \
-          --dataset-path "$(magi2_case 'Follow the camera movement of ref_1 through a snowy park. Add soft wind.' clip.mp4)" \
-          --task v2v \
-          --num-prompts 3 \
-          --max-concurrency 1 \
-          --warmup-requests 1 \
-          --warmup-concurrency 1 \
-          --warmup-num-inference-steps 16 \
-          --seed 42 \
-          --video-job-timeout 7200 \
-          --width 1280 \
-          --height 720 \
-          --num-inference-steps 16 \
-          --extra-body '{"seconds":4,"fps":25,"num_frames":102,"extra_params":"{\"first_frame\":false,\"reference_groups\":[{\"video\":0}]}"}'
+          -o ref_video.job.json
+      benchmark: *job_status
 
     - id: ti2v
       key: ref_video_mixed
@@ -314,28 +217,8 @@ omni:
           -F 'input_references=@clip.mp4' \
           -F 'input_references=@sound.wav' \
           -F 'extra_params={"first_frame":false,"reference_groups":[{"image":0},{"video":0},{"audio":0}]}' \
-          -o ref_video_mixed.job.json &&
-        jq -er '.id' ref_video_mixed.job.json
-      benchmark: |
-        python3 "${OMNI_ROOT:-.}/benchmarks/diffusion/diffusion_benchmark_serving.py" \
-          --model /models/MAGI-2 \
-          --host localhost \
-          --port 8000 \
-          --endpoint /v1/videos \
-          --dataset custom \
-          --dataset-path "$(magi2_case 'Use the texture of ref_1, the camera motion of ref_2 and the rhythm of ref_3.' style.jpeg clip.mp4 sound.wav)" \
-          --task v2v \
-          --num-prompts 3 \
-          --max-concurrency 1 \
-          --warmup-requests 1 \
-          --warmup-concurrency 1 \
-          --warmup-num-inference-steps 16 \
-          --seed 42 \
-          --video-job-timeout 7200 \
-          --width 1280 \
-          --height 720 \
-          --num-inference-steps 16 \
-          --extra-body '{"seconds":4,"fps":25,"num_frames":102,"extra_params":"{\"first_frame\":false,\"reference_groups\":[{\"image\":0},{\"video\":0},{\"audio\":0}]}"}'
+          -o ref_video_mixed.job.json
+      benchmark: *job_status
 
     - id: ti2v
       key: edit_video
@@ -356,20 +239,8 @@ omni:
           -F 'video_noise_mask=@quadrant.json;type=application/json' \
           -F 'audio_noise_mask=@keep.json;type=application/json' \
           -F 'extra_params={"edit_feather_px":16}' \
-          -o edit_video.job.json &&
-        jq -er '.id' edit_video.job.json
-      benchmark: |
-        magi2_bench_edit edit_video \
-          -F 'prompt=A bright yellow paper kite floats above the forest.' \
-          -F 'seconds=4' \
-          -F 'size=1280x720' \
-          -F 'fps=25' \
-          -F 'num_inference_steps=16' \
-          -F 'seed=42' \
-          -F 'source_video=@clip.mp4;type=video/mp4' \
-          -F 'video_noise_mask=@quadrant.json;type=application/json' \
-          -F 'audio_noise_mask=@keep.json;type=application/json' \
-          -F 'extra_params={"edit_feather_px":16}'
+          -o edit_video.job.json
+      benchmark: *job_status
 
 dependencies:
   - note: "Assemble sand-ai/MAGI-2 and the three companion models in a clean directory visible to every worker. Reserve about 955 GiB of storage."
@@ -571,13 +442,18 @@ hardware_notes:
       label: "950DT precision and offload"
   rtx_pro_6000_8x:
     title: "RTX PRO 6000 · NVFP4 with eight resident layers"
-    body: "Start with NVFP4 and Dense attention. In a four-second MAGI-2-Dev first-frame run, Sol-Attn reduced server time from 145.56 s to 84.33 s. Compare motion and audio timing with the same seed."
+    body: "Start with NVFP4 and Dense attention. In a four-second MAGI-2-Dev first-frame run, Sol-Attn reduced server time from 145.56 s to 84.33 s."
     link:
       href: https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-RTX-PRO-6000.md#four-second-requests-on-eight-gpus
-      label: "Measured settings and SOL command"
+      label: "Measured server times and Sol-Attn setup"
 
 notes:
-  - title: "B200 · Choose attention for your workload"
+  - title: "B300 · Native BF16"
+    when:
+      hardware: [b300]
+      variants: [default]
+    body: "On eight B300 GPUs, MAGI-2-Dev generated a four-second clip in 34.34 s from text and 57.11 s with mixed references."
+  - title: "B200 · Dense or Sol-Attn?"
     when:
       hardware: [b200]
     body: "With resident BF16 experts, Sol-Attn reduced text generation from 31.72 s to 25.12 s in a four-second MAGI-2-Dev run. Use Dense for mixed references (54.48 s versus 79.76 s)."
@@ -585,27 +461,24 @@ notes:
     when:
       hardware: [h100, h200]
     body: "Start with FP8 and keep layer offload enabled. In four-second MAGI-2-Dev text runs, Sol-Attn saved about 11 seconds on both GPUs. Choose Dense for a service that also handles mixed references."
-  - title: "Experimental FlashInfer experts"
+  - title: "FlashInfer requirements"
     when:
       variants: [fp8, mxfp8, nvfp4]
-    body: "Use a FlashInfer build with multi_head_latent_moe and CuTe DSL. Only routed experts are quantized. Check quality and peak memory at your target duration."
+    body: "Use a FlashInfer build with multi_head_latent_moe and CuTe DSL. Only routed experts are quantized."
   - title: "B200 uses resident FlashInfer BF16"
     when:
       hardware: [b200]
       variants: [default]
-    body: "This configuration needs the FlashInfer multi_head_latent_moe API and CuTe DSL. Check memory headroom before generating a long clip."
+    body: "This configuration needs the FlashInfer multi_head_latent_moe API and CuTe DSL."
 
 guide: |
   ## Recommended setup
 
-  Generate a four-second video with stereo audio using [MAGI-2](https://huggingface.co/sand-ai/MAGI-2).
-  The [Preview checkpoint](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2-preview/README.md) uses a different pipeline.
+  Start with eight GPUs of the same model on one machine. Select your GPU
+  under **Hardware** and choose the **Variant** in the table. Click the GPU
+  name for a complete launch command.
 
-  On one host with **eight matching NVIDIA GPUs**, select **Hardware**,
-  then check **Variant** against the table. Switching GPUs can retain a
-  compatible selection. Start with Dense attention and one active request.
-
-  | GPU | Variant | Routed experts | Layers resident during denoising |
+  | GPU | Variant | MoE backend | Layers kept on each GPU |
   | --- | --- | --- | ---: |
   | [H100 80 GB](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-H100.md#start-a-server) | FP8 W8A8 | FlashInfer | 8 of 40 |
   | [H200](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-H200.md#start-a-server) | FP8 W8A8 | FlashInfer | 8 of 40 |
@@ -613,107 +486,61 @@ guide: |
   | [B200](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B200.md#start-a-server) | BF16 | FlashInfer | 40 of 40 |
   | [B300](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#online-serving) | BF16 | Native | 40 of 40 |
 
-  All five use DiT TP1, Ulysses 8 and text encoder TP8. The three offloaded
-  profiles stream the remaining 32 layers from host memory. The server
-  requests eight-way tiled decoding. A short clip can use fewer workers.
-
-  Keep `--enforce-eager` for all FlashInfer expert formats. Native BF16
-  also runs the transformer eagerly when this flag is omitted.
+  On H100, H200 and RTX PRO 6000, the server loads 32 of the 40 layers
+  from host memory during each denoising step. B200 and B300 keep all 40
+  on the GPUs.
 
   ## Prerequisites
 
-  - **Checkpoint** — Use the Hugging Face CLI on the host to run all four
-    downloads in the install panel. Allow about **955 GiB of disk space**.
-    Verify the [five directories](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/README.md#prepare-the-checkpoint) under
-    `/models/MAGI-2`, including symlink targets. All variants load the BF16 checkpoint.
-  - **Host RAM** — FlashInfer can stage about 108 GiB of BF16 expert weights
-    per worker, or 864 GiB across eight workers, before packing. Allow additional
-    memory for staging buffers and [layer offload](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#precision-and-memory).
-  - **NVIDIA runtime** — Use `vllm/vllm-omni:magi-2` in the **Docker** tab or
-    [install from source](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#install-from-source) with the vLLM
-    version required by that checkout. [Check the runtime](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#start-serving)
-    for `Magi2BasePipeline`. FlashInfer also needs CuTe DSL and `multi_head_latent_moe`.
-  - **Client** — Install Bash, curl 7.76 or newer, jq and FFmpeg on the host.
-
-  ### Choose one launch method
-
-  | Method | What to run |
-  | --- | --- |
-  | Docker from this page | Pull the image and run the generated container command. Keep `--host 0.0.0.0` inside the container. For local use, replace `-p 8000:8000` with [`-p 127.0.0.1:8000:8000`](https://docs.docker.com/engine/network/port-publishing/). |
-  | [Docker shell](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#run-with-docker) | Open the shell with host networking and a read-only model mount. Run the per-GPU guide’s `vllm serve` command inside it. This path avoids `--privileged`. |
-  | Native environment | Run the **pip** install step from a vLLM-Omni checkout with MAGI-2 support. For local access, use `--host 127.0.0.1` in the generated command. |
+  - Run the four downloads in the install panel. Reserve 955 GiB for the
+    [checkpoint and companion models](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/README.md#prepare-the-checkpoint).
+  - For NVIDIA GPUs, use `vllm/vllm-omni:magi-2` or follow the
+    [source installation](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#install-from-source).
+  - FlashInfer requires CuTe DSL and the `multi_head_latent_moe` API.
+    Eight workers can stage about 864 GiB of BF16 expert weights in host RAM
+    before packing. Allow additional room for buffers and offload.
 
   ## Client usage
 
-  Keep the server running. In another terminal on the host, check for HTTP
-  200 before submitting a job. The recommended commands allow up to 40 minutes
-  for initialization.
-
-  ```bash
-  curl --noproxy 127.0.0.1 -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/health
-  ```
-
-  Choose **Request Mode → Text** and run **cURL**. It sends one request to
-  `POST /v1/videos` and saves the job ID in `t2va.job.json`. Stay in the same
-  directory until the download finishes. Repeating the example overwrites the job file.
+  Wait for `GET /health` to return 200. Choose **Text** and run **cURL**
+  in a second terminal on the same machine. The response goes into
+  `t2va.job.json`.
 
   ### Poll and download
 
-  The POST request returns before generation finishes. Pass the job file to
-  `magi2_download`. For the text example, use `t2va.job.json`. You can resume
-  polling while the same server is running. When the job completes, the
-  helper prints the server time and downloads `<job-id>.mp4`.
+  Open the JSON file you just saved. Copy its `id` and use it in place of
+  `VIDEO_ID` in both commands below.
 
-  ```bash
-  magi2_download() {
-    local url=http://localhost:8000/v1/videos id job
-    id=$(jq -er '.id' "$1") || return 1
-    while true; do
-      job=$(curl -sS --noproxy localhost --fail-with-body "$url/$id") || {
-        printf '%s\n' "$job" >&2
-        return 1
-      }
-      case $(jq -r '.status' <<< "$job") in
-        queued|in_progress) sleep 5 ;;
-        completed)
-          jq '{id, inference_time_s, num_frames, fps}' <<< "$job"
-          curl -fsS --noproxy localhost "$url/$id/content" -o "$id.mp4"
-          return ;;
-        *) printf '%s\n' "$job" >&2; return 1 ;;
-      esac
-    done
-  }
+  ```console
+  curl --noproxy localhost -fsS http://localhost:8000/v1/videos/VIDEO_ID
   ```
 
-  Run the following in the same Bash shell for **Text**. For another mode,
-  replace the filename with the [job file for that request](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-requests.md#request-modes).
+  If you see `queued` or `in_progress`, try again in a few seconds.
+  When `status` is `completed`, download the MP4. Keep the server running
+  until the download finishes.
 
-  ```bash
-  job_file=t2va.job.json
-  magi2_download "$job_file"
+  ```console
+  curl --noproxy localhost -fsS http://localhost:8000/v1/videos/VIDEO_ID/content -o output.mp4
   ```
 
   ### Check the output
 
-  Keep `job_file` set to the file passed to `magi2_download`. For the
-  four-second examples, expect 102 frames at 25 fps (4.08 seconds),
-  1280×720 video and 44.1 kHz stereo audio.
+  For a four-second request, expect 102 frames at 25 fps (4.08 seconds).
+  The MP4 should contain 1280×720 video and 44.1 kHz stereo audio.
 
-  ```bash
-  id=$(jq -er '.id' "$job_file") &&
+  ```console
   ffprobe -v error -count_frames \
     -show_entries stream=codec_name,width,height,r_frame_rate,nb_read_frames,sample_rate,channels \
-    -of json "$id.mp4"
+    -of json output.mp4
   ```
 
   ### Try another input
 
-  Keep the same server running. Use your own files or
-  [prepare sample media](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-requests.md#prepare-example-files) from a
-  checkout containing the MAGI-2 test assets. Each link opens a complete
-  example. Set `job_file` above to the filename in the last column.
+  Choose a request mode and run **cURL** from the directory containing
+  the [input files](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-requests.md#prepare-example-files).
+  Use the new job ID for each download.
 
-  | Request | Files for the first example | Saved job |
+  | Request | Files you need | Where to find the job ID |
   | --- | --- | --- |
   | [Text](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-requests.md#text) | None | `t2va.job.json` |
   | [First frame](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-requests.md#first-frame) | `first.jpeg` | `i2va_first.job.json` |
@@ -723,132 +550,37 @@ guide: |
   | [Mixed refs](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-requests.md#mixed-refs) | `style.jpeg`, `clip.mp4`, `sound.wav` | `ref_video_mixed.job.json` |
   | [Edit](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-requests.md#edit) (experimental) | `clip.mp4`, [`quadrant.json` and `keep.json`](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-requests.md#local-editing-requirements) | `edit_video.job.json` |
 
-  A **First frame** request fixes the opening image. **Image ref** leaves the
-  opening frame free. For **Mixed refs**, upload order and
-  [`reference_groups`](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-requests.md#reference-order) determine which
-  input each `ref_N` names. For experimental **Edit**, a zero mask protects
-  the supplied stream. A mask of one regenerates it.
+  ## How long does a four-second video take?
 
-  See [output sizes and frame counts](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#output-sizes-and-timing)
-  before changing the request duration or [editing masks](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-requests.md#local-editing-requirements).
-  To stop a running job, use the [cancellation example](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#cancel-a-job).
+  The first number uses Dense attention. The second uses Sol-Attn.
+  We tested only Dense on B300.
 
-  ## Tune for your workload
-
-  Change one setting at a time. Restart after changing attention, expert
-  precision or layer placement. Keep the same input, seed, resolution and
-  step count. Check motion, fine detail and audio timing against Dense.
-
-  | Eight GPUs | Text and first frame | Mixed references |
-  | --- | --- | --- |
-  | H100, H200 or B200 | Try Sol-Attn | Keep Dense |
-  | RTX PRO 6000 | Try Sol-Attn | Try Sol-Attn |
-
-  The [four-second comparison](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#four-second-serving-measurements)
-  used MAGI-2-Dev with one request per input and setting after warmup.
-  For example, on eight RTX PRO 6000 GPUs, Sol-Attn reduced first-frame
-  server time from **145.56 s to 84.33 s**. On eight B200 GPUs the mixed
-  request took **54.48 s with Dense** and 79.76 s with Sol-Attn.
-  On B300, start with native BF16 and Dense and measure the requests
-  you plan to serve. Recheck these choices on your own checkpoint.
-
-  - **Lower latency** — [Enable Sol-Attn](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#sol-serving-results)
-    for the workloads above. For one endpoint that also handles mixed inputs
-    on H100, H200 or B200, start with Dense.
-  - **More GPU headroom** — Check the [peak on the busiest device](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#recommended-setup)
-    during both loading and generation. Reduce resident layers if activations
-    exceed the available memory. Leave host RAM for staging.
-  - **Fewer transfers** — If the largest request fits, compare
-    [resident FP8 on H200](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-H200.md#resident-alternative) or
-    [resident NVFP4 on RTX PRO 6000](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-RTX-PRO-6000.md#resident-alternative).
-    H100 80 GB needs offload even with FP8.
-
-  ### Why expert precision matters
-
-  MAGI-2 uses **Multi-Head Latent MoE (MHL MoE)** in 36 transformer layers. Each
-  token has 16 routing heads. Every head selects eight of its own 256 experts,
-  so a token uses 128 of 4,096 routed experts in each layer.
-
-  In the eight-GPU layout each worker owns two heads. All 512 experts for
-  those heads must be available, even though a token uses only 16 of them.
-  The full BF16 expert bank occupies about 108 GiB per worker across the
-  36 layers. Changing expert precision reduces this part of the footprint.
-  [Layer offload](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#tune-memory-and-transfers) changes where
-  the weights reside.
-
-  ### Weight sizes
-
-  The sizes count each weight once across the entire pipeline in decimal GB.
-  They exclude replicated copies, activations and runtime buffers. Moving
-  layers to host memory with DLO does not change the weight count.
-
-  | Variant | DiT | Text encoder and codecs | Total weights |
+  | Eight GPUs | Text (s) | First frame (s) | Mixed references (s) |
   | --- | ---: | ---: | ---: |
-  | BF16 | 965.09 GB | 54.28 GB | 1,019.37 GB |
-  | FlashInfer FP8 on Hopper and RTX PRO 6000 | 503.95 GB | 54.28 GB | 558.23 GB |
-  | FlashInfer FP8 on B200 and B300 | 501.23 GB | 54.28 GB | 555.51 GB |
-  | Online MXFP8 | 515.73 GB | 54.28 GB | 570.01 GB |
-  | CUDA NVFP4 | 298.29 GB | 54.28 GB | 352.58 GB |
+  | H100 | 62.04 → **51.08** | 62.39 → **58.56** | **99.63** → 109.24 |
+  | H200 | 62.30 → **50.73** | 63.06 → **58.23** | **99.42** → 107.22 |
+  | RTX PRO 6000 | 128.97 → **79.32** | 145.56 → **84.33** | 229.60 → **180.46** |
+  | B200 | 31.72 → **25.12** | 32.10 → **30.68** | **54.48** → 79.76 |
+  | B300 (Dense only) | 34.34 | 35.08 | 57.11 |
 
-  All variants load the same BF16 checkpoint. Only the routed experts
-  change precision. The estimates include the 62 retained Qwen layers,
-  vision tower, Wan VAE, EAR VAE and Turbo decoder. FlashInfer uses
-  FP8 scales per projection on B200 and B300 and per output row on
-  Hopper and RTX PRO 6000. MXFP8 shares a scale across 32 weights.
-  NVFP4 packs two values per byte and shares a scale across 16 weights.
+  We ran each example once after a one-step warmup on eight GPUs using
+  **MAGI-2-Dev**. Each request used 1280×720, 25 fps, 16 steps and seed 42.
+  The times include generating and saving the MP4. They exclude server
+  startup, warmup and download time.
 
-  For device capacity planning, use the [per-GPU estimates](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#precision-and-memory).
-  The FlashInfer profiles here use eight GPUs with TP1 and Ulysses 8.
-  NVFP4 requires Blackwell. Review [backend restrictions](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#supported-configurations)
-  before enabling other features.
-
-  ## Measure serving performance
-
-  Choose **Bench** to run one warmup and three sequential trials. The regular
-  benchmark includes client polling and download. The API’s `inference_time_s`
-  measures server time including MP4 saving. Compare results with the same timer.
-
-  From the vLLM-Omni checkout root, run `export OMNI_ROOT="$PWD"` before
-  changing to the input directory. Define the following helpers in the same
-  Bash session as **Bench**.
-
-  | Request mode | Setup |
-  | --- | --- |
-  | Text | Run the generated benchmark with the served model path. |
-  | First frame and references | Define [`magi2_case`](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-requests.md#benchmark-the-selected-mode) to build a temporary JSONL dataset. Delete it when finished because it contains the media. |
-  | Edit | Define `magi2_download` above and [`magi2_bench_edit`](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-requests.md#timing-masked-edits). This helper sends multipart requests. Compare the three server times after warmup. |
-
-  ## Hardware coverage
-
-  Verification applies to the hardware and workload tested. Expert formats,
-  software builds, checkpoint revisions and request modes can change the results.
-  The NVIDIA comparisons cover Text, First frame and Mixed refs on eight GPUs.
+  ## Other hardware
 
   | Other hardware | Starting configuration and coverage |
   | --- | --- |
-  | GB200 NVL4, GB300 NVL4, four RTX PRO 5000 or two or four RTX PRO 6000 | Native BF16 with all 40 layers offloaded. Start with a short clip and measure host RAM. |
+  | GB200 NVL4, GB300 NVL4, four RTX PRO 5000 or two or four RTX PRO 6000 | Native BF16 with all 40 layers offloaded. |
   | MI300X, MI325X, MI350X, MI355X | Use a compatible ROCm build. The MI300X profile enables offload. The other profiles start with resident BF16. |
-  | [Ascend 910B](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-NPU-910B.md) and [950DT](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-NPU-950DT.md) | The selector requests text TP8 and decoder parallelism 8. Earlier tests used different degrees. Validate this combination on the target system. |
+  | [Ascend 910B](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-NPU-910B.md) and [950DT](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-NPU-950DT.md) | The selector requests text TP8 and decoder parallelism 8. Earlier tests used different degrees. |
   | Ascend 950PR | The eight-device BF16 profile uses offload with unpinned host staging. |
   | [Intel GPU D-series](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-XPU.md) | Follow the device guide for BF16 with offload or online MXFP8. Only Text has been validated. |
   | [Moore Threads MTT S5000](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-MUSA-MTTS5000.md) | The ten-second Text run used offload with 72 GiB of pinned host cache per worker. The guide also explains the configuration without this cache. |
-
-  ## Troubleshooting
-
-  | Symptom | First check |
-  | --- | --- |
-  | Startup cannot find a component | Check the model root and the five directories from inside the container, including the targets of any symlinks. |
-  | The host cannot reach the server | Check the service log and the port mapping for your launch method. Wait for HTTP 200 on `/health`. |
-  | The API returns a job ID and no video | Poll the job until it completes, then download `/content`. Inspect the response if the job fails. |
-  | An image unexpectedly locks the first frame | Set `first_frame` to `false` and supply an image reference group. |
-  | An edit changes the soundtrack | Supply source audio and a zero audio mask. |
-  | A Bench function is missing | Define the helper for your mode in the calling shell. |
 
   ## References
 
   - [Official checkpoint](https://huggingface.co/sand-ai/MAGI-2) and [architecture diagram](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/magi-2-architecture.svg)
   - [NVIDIA deployment and measurements](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md)
-  - [Request examples and editing masks](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-requests.md)
-  - [Offline generation](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#offline-generation) and [parallel execution](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-B300.md#select-an-eight-gpu-topology)
-  - [Fixed validation examples](https://github.com/vllm-project/vllm-omni/blob/main/tests/e2e/accuracy/magi2/README.md)
-  - [Diffusion benchmark usage](https://github.com/vllm-project/vllm-omni/blob/main/benchmarks/diffusion/README.md)
+  - [Requests and editing masks](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-requests.md)
