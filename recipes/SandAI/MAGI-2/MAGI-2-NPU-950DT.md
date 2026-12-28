@@ -64,9 +64,8 @@ support. Set `MAGI2_BASE_MHC_FUSION=0` to disable mHC fusion.
 
 ## Optional RainFusion attention
 
-RainFusion requires eager BF16, pure Ulysses and MindIE-SD with
-[GQA and LSE](https://gitcode.com/Ascend/MindIE-SD/pull/1299) and
-[mode 6 support](https://gitcode.com/Ascend/MindIE-SD/pull/1295).
+RainFusion requires eager BF16, pure Ulysses and a version of MindIE-SD
+that supports GQA, LSE and mode 6.
 For mixed precision attention, append
 `--diffusion-attention-config '{"default":{"backend":"RAINFUSION_ATTN","block_sparse":{"precision":"mix","sparsity":0.8}}}'`
 to the command.

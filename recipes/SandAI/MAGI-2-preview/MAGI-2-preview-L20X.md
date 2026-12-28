@@ -63,7 +63,6 @@ export MAGI2_CKPT_ROOT=/path/to/MAGI-2-preview
 
 hf download sand-ai/MAGI-2-preview \
   preview/ text_encoder/ vae/ turbo_vae/ stable-audio-open-1.0/ \
-  --revision 2dea51b64db47ee5b4402d36fd90829a0c58913b \
   --local-dir "$MAGI2_CKPT_ROOT"
 ```
 
@@ -82,10 +81,8 @@ required.
 | Device interconnect | All-to-all NV18 links (`nvidia-smi topo -m`) |
 | Host memory | 2.0 TiB |
 
-The official SandAI runtime requires eight NVIDIA Hopper GPUs. That official
-eight-GPU system was unavailable for this PR; compatible eight-worker
-topologies pass configuration validation but are not locally runtime-qualified.
-No H100, H200, B200, or B300 runtime claim is made here.
+The measurements below cover one or four L20X GPUs. Eight-worker
+configurations passed configuration validation only.
 
 ### Software environment
 
@@ -96,7 +93,6 @@ No H100, H200, B200, or B300 runtime claim is made here.
 | NVIDIA driver / CUDA runtime | 570.133.20 / 13.0 |
 | PyTorch | 2.11.0+cu130 |
 | vLLM | 0.26.0 |
-| vLLM-Omni | This PR branch; evidence commits `a5af2a8c` and `42bbfb57` |
 | Precision | BF16 |
 
 Set `MAGI2_DETERMINISTIC=1` before worker startup when deterministic kernels
@@ -269,12 +265,12 @@ and audio contract.
 
 ### Released-checkpoint E2E
 
-| Profile | Workload | Steps | E2E | Peak HBM | Peak host PSS | Output |
-| --- | --- | ---: | ---: | ---: | ---: | --- |
-| DLO SP4 | 540p T2VA | 100 | 563.855 s | See PR evidence | See PR evidence | `3437d078e...f16fdea` |
-| DLO SP4 | 540p I2VA | 100 | 556.533 s | See PR evidence | See PR evidence | `b8c2a4ac...ff2de8` |
-| Layerwise 1 GPU | 272p T2VA | 1 | 8.86 s | 49.29 GiB | Not sampled | Valid video + audio |
-| Layerwise 1 GPU | 272p T2VA | 4 | 42.55 s | 49.29 GiB | 371.97 GiB | Valid video + audio |
+| Profile | Workload | Steps | E2E | Peak HBM | Peak host PSS |
+| --- | --- | ---: | ---: | ---: | ---: |
+| DLO SP4 | 540p T2VA | 100 | 563.855 s | — | — |
+| DLO SP4 | 540p I2VA | 100 | 556.533 s | — | — |
+| Layerwise 1 GPU | 272p T2VA | 1 | 8.86 s | 49.29 GiB | Not sampled |
+| Layerwise 1 GPU | 272p T2VA | 4 | 42.55 s | 49.29 GiB | 371.97 GiB |
 
 The one-device four-step host-PSS sampler scans the full process tree and adds
 observable CPU overhead, so its stage timing is qualification evidence rather
@@ -289,7 +285,3 @@ than a latency benchmark.
   focused four-rank coverage. TurboVAE PP4 matched resident decode exactly.
 - Full 100-step 540p quality generation is qualified only for four-device DLO
   SP4. Eight-worker layouts remain configuration-only on this host.
-
-These are bounded qualification runs, not committed benchmarks. Generated
-artifacts stay outside the repository, and this integration adds no
-model-specific example or benchmark script.

@@ -27,8 +27,8 @@ vllm serve /models/MAGI-2 --omni --model-class-name Magi2BasePipeline \
 
 ## Optional RainFusion attention
 
-For optional BF16 RainFusion, install [MindIE-SD with GQA and LSE](https://gitcode.com/Ascend/MindIE-SD/pull/1299)
-and append
+For BF16 RainFusion, install a version of MindIE-SD that supports GQA and LSE.
+Append
 `--diffusion-attention-config '{"default":{"backend":"RAINFUSION_ATTN","block_sparse":{"precision":"bf16","sparsity":0.8}}}'`
 to the command. Keep eager execution and pure Ulysses.
 
