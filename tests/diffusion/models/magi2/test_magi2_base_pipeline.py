@@ -9,6 +9,7 @@ import hashlib
 import json
 import sys
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from types import MethodType, SimpleNamespace
 from typing import Any
 
@@ -534,6 +535,13 @@ def test_generated_clock_and_reference_video_clock_are_independent(fps):
 
 
 # -- prompt and media -------------------------------------------------------------
+
+
+def test_render_sample_t2v_caption():
+    sample = Path(__file__).resolve().parents[3] / "e2e/accuracy/magi2/inputs/sample_enhanced_t2v.json"
+    rendered = prepare_prompt(sample.read_text(encoding="utf-8"))
+    assert rendered.startswith("# global_layer\n")
+    assert "Careful, it's still very hot." in rendered
 
 
 def test_json_captions_are_rendered_to_markdown_and_text_is_kept():

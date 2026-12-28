@@ -4,14 +4,9 @@
 
 """Prompt text of the released MAGI-2 model.
 
-MAGI-2 reads a dense caption written as Markdown. SandAI's reference rewrites
-a short prompt into that caption with an external LLM, which returns JSON, and
-renders the JSON to Markdown. vLLM-Omni does not call an LLM from inside the
-diffusion worker. The rewrite is done before the request is sent, with the
-official templates in the ``magi2-prompt-writing`` agent skill
-(``.agents/skills/magi2-prompt-writing``); the request then carries either the
-JSON caption itself, which :func:`prepare_prompt` renders the way the
-reference does, or the rendered Markdown.
+The diffusion worker accepts a plain prompt, a structured JSON caption
+or Markdown. It renders JSON captions to Markdown before text encoding.
+Any prompt rewriting happens on the client before the request is sent.
 
 Every non-empty value is kept: an object key becomes a heading (``#`` per
 level, ``*key*`` past level 6) or a ``key:value`` line, a list of plain values

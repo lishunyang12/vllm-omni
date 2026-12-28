@@ -11,8 +11,10 @@ D01 and D02 use the first frames described in their prompts. D05 uses only a str
 | D02 | [sample_001.txt](inputs/sample_001.txt) | [sample_001.jpeg](inputs/sample_001.jpeg) | [D02](videos/D02.mp4) |
 | D05 | [sample_enhanced_t2v.json](inputs/sample_enhanced_t2v.json) | — | [D05](videos/D05.mp4) |
 
-See the [SandAI license note](../../../../.agents/skills/MAGI2-SOURCES.md#license)
-for the terms recorded with these inputs.
+The SandAI sample inputs are copyright 2026 SandAI. The license notice
+at the source snapshot reserved all rights and required a written agreement
+for use or distribution. These inputs are separate from the repository's
+Apache-2.0 code. Check SandAI's terms before redistributing them.
 
 The MP4s came directly from the vLLM-Omni API at revision
 `3be1ab7403a6b9046ee92294f8d0c1178917777f` using checkpoint revision
