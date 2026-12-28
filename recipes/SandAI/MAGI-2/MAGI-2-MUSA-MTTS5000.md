@@ -30,10 +30,9 @@ Run the [text example](MAGI-2-requests.md#text). Use the `id` in
 `t2va.job.json` to [download `output.mp4`](MAGI-2-requests.md#poll-and-download)
 and [check both streams](MAGI-2-requests.md#check-the-output).
 
-## Measured output
+## Validation
 
-The ten-second BF16 [D05](MAGI-2-requests.md#text-variations)
-run used 72 GiB of pinned host cache per worker. It produced 250 frames
-at 1280×720 and 25 fps with 44.1 kHz stereo audio. The command above leaves
-that cache off. A full ten-second run without the cache and request modes
-other than text still need validation.
+The ten-second BF16 [D05](MAGI-2-requests.md#text-variations) run used
+72 GiB of pinned host cache per worker. The command above leaves that
+cache off. A full ten-second run without the cache and requests with
+media inputs still need validation.

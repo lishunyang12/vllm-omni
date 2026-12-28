@@ -23,8 +23,8 @@ vllm serve /models/MAGI-2 --omni --model-class-name Magi2BasePipeline \
 ```
 
 Without [DeepSymm](https://github.com/intel/DeepSymm), replace `--ulysses-degree 4 --ring-degree 2` with
-`--ulysses-degree 8 --ulysses-a2a-backend auto`. The MXFP8 results below
-use DeepSymm with Ring 2.
+`--ulysses-degree 8 --ulysses-a2a-backend auto`. The MXFP8 test used
+DeepSymm with Ring 2.
 
 ## BF16 with distributed layerwise offload
 
@@ -45,21 +45,12 @@ vllm serve /models/MAGI-2 --omni --model-class-name Magi2BasePipeline \
   --init-timeout 3600 --stage-init-timeout 3500
 ```
 
-Only text requests have been validated. Run the [text example](MAGI-2-requests.md#text). Use the `id` in
+Run the [text example](MAGI-2-requests.md#text). Use the `id` in
 `t2va.job.json` to [download `output.mp4`](MAGI-2-requests.md#poll-and-download)
 and [check both streams](MAGI-2-requests.md#check-the-output).
 
-## Measured memory use
+## Validation
 
-Both runs used the [ten-second D05 caption](MAGI-2-requests.md#text-variations),
-the original BF16 checkpoint, 16 steps and seed 42.
-
-| Routed experts | Layout | Peak on busiest card |
-| --- | --- | ---: |
-| Online MXFP8 | Ulysses 4 × Ring 2, no DiT offload | 139 GiB |
-| BF16 | Ulysses 8, 24 resident layers and 16 streamed via DLO | 127 GiB |
-
-Both outputs had 250 H.264 frames at 1280×720 and 25 fps with stereo AAC.
-The average video PSNR between them was 30.4 dB and the audio correlation
-was 0.99. The parallel layouts differed. Repeated MXFP8 runs with the same
-seed can also differ.
+Both configurations were tested with the [ten-second D05 caption](MAGI-2-requests.md#text-variations),
+the original BF16 checkpoint, 16 steps and seed 42. Only text requests
+have been tested. MXFP8 results can vary even with the same seed.

@@ -1,13 +1,14 @@
 # MAGI-2 request examples
 
 For your first video, [start the server](README.md#choose-a-server-configuration)
-and open another terminal on the same machine. Once the [health check](MAGI-2-CUDA.md#check-the-server)
-returns 200, run the [text example](#text). You only need curl 7.76 or later.
+and open another terminal on the same machine. When the [health check](MAGI-2-CUDA.md#check-the-server)
+returns 200, run the [text example](#text) with curl 7.76 or later.
 
 ## Request modes
 
-Run one command in the directory containing your [input files](#prepare-example-files).
-Use the saved job ID to [download the result](#poll-and-download).
+Choose a request below. If it needs [input files](#prepare-example-files),
+run the command from the directory that contains them. Use the saved job ID
+to [download the result](#poll-and-download).
 
 | Request | Files you need | Where to find the job ID |
 | --- | --- | --- |

@@ -164,7 +164,7 @@ the local URL printed in the terminal.
 | [`Robbyant/LingBot-Video.md`](./Robbyant/LingBot-Video.md) | Native dense and MoE text-to-video serving | Dense: 1x L20X; MoE: 1x L20X (~67.7 GiB peak) or 1x RTX 5090 32GB with layerwise offload |
 | [`Runway/Praxis-1.md`](./Runway/Praxis-1.md) | Closed-loop video/action robot policy (DROID single arm, YAM two arms): offline, OpenPI and Positronic serving | 1x NVIDIA H100 80GB |
 | [`SandAI/MAGI-2/MAGI-2-CUDA.md`](./SandAI/MAGI-2/MAGI-2-CUDA.md) | MAGI-2 serving configurations and latency by request type | 8x H100, H200, RTX PRO 6000 Blackwell Server Edition, B200 or B300 |
-| [`SandAI/MAGI-2/MAGI-2-B300.md`](./SandAI/MAGI-2/MAGI-2-B300.md) | MAGI-2 T2VA, I2VA, Ref2VA and experimental local editing | 8x NVIDIA B300, U8 with request and step modes |
+| [`SandAI/MAGI-2/MAGI-2-B300.md`](./SandAI/MAGI-2/MAGI-2-B300.md) | MAGI-2 online serving and offline generation | 8x NVIDIA B300, native BF16 and Ulysses 8 |
 | [`SandAI/MAGI-2/MAGI-2-MUSA-MTTS5000.md`](./SandAI/MAGI-2/MAGI-2-MUSA-MTTS5000.md) | MAGI-2 BF16 and W8A8-FP8 (Block-128) generation on Moore Threads MUSA | MTT S5000 |
 | [`SandAI/MAGI-2/MAGI-2-NPU-950DT.md`](./SandAI/MAGI-2/MAGI-2-NPU-950DT.md) | MAGI-2 generation and local editing with a pinned checkpoint cache | 8x Ascend 950DT |
 | [`SandAI/MAGI-2/MAGI-2-XPU.md`](./SandAI/MAGI-2/MAGI-2-XPU.md) | MAGI-2 T2VA with BF16 offload or online MXFP8 experts | 8x Intel® GPU D-series, 160 GB each |

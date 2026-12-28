@@ -16,7 +16,7 @@ or [install from source](MAGI-2-CUDA.md#install-from-source).
 
 ## Online serving
 
-Run this command on the machine with all eight GPUs.
+Start the server on the host with all eight GPUs.
 
 ```console
 VLLM_WORKER_MULTIPROC_METHOD=spawn \
@@ -64,12 +64,6 @@ python examples/offline_inference/text_to_video/text_to_video.py \
 For a locked first frame, add `--image tests/e2e/accuracy/magi2/inputs/sample_000.jpeg`.
 For multiple files, see the [mixed-reference request](MAGI-2-requests.md#mixed-refs).
 
-### Structured prompts
-
-Use plain text or prepare a JSON caption with the
-[`magi2-prompt-writing` skill](../../../.agents/skills/magi2-prompt-writing/SKILL.md).
-Pass the caption itself as the prompt and match its duration to `seconds`.
-
 ## Video settings
 
 Each request takes one prompt and produces one video with stereo audio.
@@ -94,8 +88,8 @@ respectively. Set `fps` independently of resolution.
 
 ## Reference inputs
 
-The [fixed workloads](../../../tests/dfx/perf/scripts/run_magi2_base_benchmark.py)
-use these five files in one directory.
+For the [benchmark](../../../tests/dfx/perf/scripts/run_magi2_benchmark.py),
+put these five files in the same directory.
 
 | Files | Source |
 | --- | --- |

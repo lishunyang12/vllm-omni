@@ -2,8 +2,8 @@
 
 ## Recommended setup
 
-Use eight GPUs of the same model on one machine. Click your GPU for
-the full server command. Each command handles one request at a time.
+Use eight GPUs of the same model on one machine. Select your GPU below
+for the launch command. The server handles one request at a time.
 
 | GPU | Expert format | Layers kept on each GPU | Peak GPU memory with Dense |
 | --- | --- | --- | ---: |
@@ -79,7 +79,7 @@ On eight B300 GPUs, the server took **34.34 seconds** to turn a text prompt
 into a four-second video. Adding an image, a video and an audio clip as
 references brought that to **57.11 seconds**.
 
-The first number uses Dense attention. The second uses Sol-Attn.
+Each pair in the table shows **Dense → Sol-Attn** in seconds.
 We tested only Dense on B300.
 
 | Eight GPUs | Text (s) | First frame (s) | Mixed references (s) |

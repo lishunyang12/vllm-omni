@@ -69,25 +69,9 @@ For mixed precision attention, append
 `--diffusion-attention-config '{"default":{"backend":"RAINFUSION_ATTN","block_sparse":{"precision":"mix","sparsity":0.8}}}'`
 to the command.
 
-## Measured text generation
+## Validation
 
-The reference run used eight 950DT devices, native
-BF16 MoE, DiT TP1, Ulysses 8, HP8 and a 16 GiB DLO cache per worker.
-It used **text TP1 and single-rank video decoding**. The prompt was
-“A red fox walks through fresh snow while wind moves the pine branches.”
-With seed 42 and 16 denoising steps, it produced 250 frames at 1280×720
-and 25 fps with stereo audio.
-
-| Metric | Single request |
-| --- | ---: |
-| Generation including conditioning and decoding | 816.13 s |
-| Denoising within generation | ≈798 s |
-| Postprocessing, MP4 encoding and writing | 46.82 s |
-| Start of generation to completed MP4 | 862.94 s |
-| Peak reserved memory reported by the framework | 73.46 GiB |
-| Highest sampled HBM usage on one NPU | 79.82 GiB |
-
-Timings exclude engine initialization. The denoising estimate uses
-whole-second progress logs. Device samples can miss brief memory peaks.
-
-The TP8/VPP8 launch above still needs end-to-end validation on 950DT.
+The text-to-video test used eight 950DT devices with native BF16 MoE,
+DiT TP1, Ulysses 8, HP8 and a 16 GiB DLO cache per worker. It used text
+encoder TP1 and a single video decoder. The TP8/VPP8 command above still
+needs end-to-end validation on 950DT.
