@@ -5,30 +5,24 @@
 
 from __future__ import annotations
 
-import json
-import os
 from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 import torch
 import torch.nn as nn
-from safetensors.torch import save_file
 
 import vllm_omni.diffusion.models.magi2.base_weights as base_weights
 import vllm_omni.diffusion.models.magi2.layers as layers_module
 import vllm_omni.diffusion.models.magi2.modeling_magi2_base as modeling
+from tests.diffusion.models.magi2.test_magi2_base_model import _initialize, _inputs, _oracle, _write_checkpoint
 from vllm_omni.diffusion.data import DiffusionParallelConfig
 from vllm_omni.diffusion.model_loader.checkpoint_adapters.direct_mmap import _Magi2DirectMmapAdapter
 from vllm_omni.diffusion.models.magi2.configuration_magi2_base import Magi2BaseConfig, Magi2BaseMoEConfig
 from vllm_omni.diffusion.models.magi2.layers.musa import fp8_ops, sage_attention_ops, sage_ulysses_ops
 from vllm_omni.diffusion.models.magi2.layers.musa.offline_fp8 import dequantize_block128
 from vllm_omni.diffusion.models.magi2.modeling_magi2_base import (
-    AUDIO,
-    CHECKPOINT_INDEX_FILE,
     EXPERT_BANK_NAMES,
-    TEXT,
-    VIDEO,
     Magi2BaseTransformer,
 )
 from vllm_omni.diffusion.models.magi2.parallel import Magi2ParallelGroup
@@ -36,7 +30,6 @@ from vllm_omni.diffusion.models.magi2.parallel import Magi2ParallelGroup
 pytestmark = [pytest.mark.diffusion, pytest.mark.cpu, pytest.mark.core_model]
 
 _TEXT_CHANNELS = 40
-_TIME_CHANNELS = 16
 
 
 @pytest.fixture
@@ -83,41 +76,6 @@ def _sharded_config(*, offline: bool = True) -> Magi2BaseConfig:
     return replace(config, moe=replace(config.moe, num_heads=2, split_merge_intermediate_size=256))
 
 
-def _initialize(model: Magi2BaseTransformer) -> None:
-    generator = torch.Generator(device="cpu").manual_seed(71)
-    with torch.no_grad():
-        for parameter in model.parameters():
-            values = torch.randn(parameter.shape, dtype=torch.float32, generator=generator)
-            parameter.copy_((values * (0.3 if parameter.dim() > 1 else 1.0)).to(parameter.dtype))
-        for name, buffer in model.named_buffers():
-            if name.endswith("expert_bias"):
-                buffer.copy_(torch.randn(buffer.shape, generator=generator) * 0.2)
-
-
-def _oracle() -> Magi2BaseTransformer:
-    model = Magi2BaseTransformer(_aligned_config()).eval()
-    _initialize(model)
-    return model
-
-
-def _inputs(padding: int = 3) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, int]:
-    generator = torch.Generator(device="cpu").manual_seed(113)
-    kinds = [VIDEO] * 8 + [AUDIO] * 4 + [TEXT] * 4 + [AUDIO] * 2 + [VIDEO] * 1
-    valid = len(kinds)
-    modality = torch.tensor(kinds + [TEXT] * padding)
-    x = torch.randn(valid, 128, generator=generator)
-    text = torch.randn(4, _TEXT_CHANNELS, generator=generator).bfloat16()
-    coords = torch.rand(valid, 10, generator=generator) * 5
-    coords[:, 4:7] = torch.randint(1, 6, (valid, 3), generator=generator).float()
-    coords[:, 7:10] = coords[:, 4:7]
-    time_features = torch.randn(valid, _TIME_CHANNELS, generator=generator)
-
-    def pad(rows: torch.Tensor) -> torch.Tensor:
-        return torch.cat([rows, rows.new_zeros(padding, rows.shape[1])])
-
-    return pad(x), pad(text), pad(coords), modality, pad(time_features), valid
-
-
 def _quantize_block128(weight: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     if weight.ndim < 2 or weight.shape[-2] % 128 or weight.shape[-1] % 128:
         raise ValueError(f"test weight is not block-128 aligned: {tuple(weight.shape)}")
@@ -126,17 +84,6 @@ def _quantize_block128(weight: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor
     scale = torch.where(scale > 0, scale, torch.ones_like(scale))
     quantized = (blocks / scale.unsqueeze(-1).unsqueeze(-3)).reshape_as(weight).to(torch.float8_e4m3fn)
     return quantized, scale
-
-
-def _write_checkpoint(state: dict[str, torch.Tensor], directory: str) -> None:
-    names = sorted(state)
-    shards = {"model-00001-of-00002.safetensors": names[::2], "model-00002-of-00002.safetensors": names[1::2]}
-    weight_map = {}
-    for shard, shard_names in shards.items():
-        save_file({name: state[name] for name in shard_names}, os.path.join(directory, shard))
-        weight_map.update(dict.fromkeys(shard_names, shard))
-    with open(os.path.join(directory, CHECKPOINT_INDEX_FILE), "w") as handle:
-        json.dump({"metadata": {}, "weight_map": weight_map}, handle)
 
 
 def _offline_checkpoint(offline: Magi2BaseTransformer, source: dict[str, torch.Tensor]):
@@ -242,7 +189,7 @@ def test_offline_fp8_build_sets_w8a8_config_without_online_flags(musa_platform):
 
 @torch.no_grad()
 def test_offline_fp8_loads_scale_banks_and_matches_dequantized_reference(tmp_path, musa_platform):
-    oracle = _oracle()
+    oracle = _oracle(_aligned_config())
     offline = Magi2BaseTransformer(_aligned_config(offline=True)).eval()
     state, quantized_weights = _offline_checkpoint(offline, oracle.state_dict())
     _write_checkpoint(state, str(tmp_path))
@@ -260,7 +207,7 @@ def test_offline_fp8_loads_scale_banks_and_matches_dequantized_reference(tmp_pat
             dequantized[name] = state[name]
     reference.load_weights(dequantized.items())
 
-    inputs = _inputs()
+    inputs = _inputs(width=128, video_rows=8, audio_rows=4, text_rows=4)
     actual = offline(*inputs)
     expected = reference(*inputs)
     assert actual.shape == expected.shape

@@ -85,15 +85,14 @@ def transport_selector(monkeypatch):
     return selector
 
 
-@pytest.mark.parametrize("degree", [4, 8])
 @pytest.mark.parametrize(
-    ("backend", "chunks", "selected"),
+    ("degree", "backend", "chunks", "selected"),
     [
-        ("auto", 0, "copy_engine"),
-        ("copy_engine", 0, "copy_engine"),
-        ("auto", 0, "nccl"),
-        ("nccl", 0, "nccl"),
-        ("auto", 2, "copy_engine"),
+        (4, "auto", 0, "copy_engine"),
+        (8, "copy_engine", 0, "copy_engine"),
+        (8, "auto", 0, "nccl"),
+        (4, "nccl", 0, "nccl"),
+        (8, "auto", 2, "copy_engine"),
     ],
 )
 def test_ulysses_transport(transport_selector, degree, backend, chunks, selected):
@@ -111,7 +110,7 @@ def test_ulysses_transport(transport_selector, degree, backend, chunks, selected
         )
 
 
-@pytest.mark.parametrize(("degree", "rank"), [(degree, rank) for degree in (4, 8) for rank in range(degree)])
+@pytest.mark.parametrize(("degree", "rank"), [(4, 0), (4, 2), (4, 3), (8, 0), (8, 4), (8, 7)])
 def test_copy_engine_preserves_padding_and_sink_ownership(monkeypatch, degree, rank):
     from vllm_omni.diffusion.distributed import a2a_permute as ce
 

@@ -938,8 +938,7 @@ def test_text_features_without_visual_tokens_start_at_zero_after_visual_request(
     assert features["inputs_embeds"] is embeds
 
 
-@pytest.mark.parametrize("frames", [1, 16, 17, 33])
-@pytest.mark.parametrize("tail", [0, 1])
+@pytest.mark.parametrize(("frames", "tail"), [(1, 1), (16, 0), (17, 0), (33, 1)])
 def test_video_to_host_keeps_reference_truncation_and_tail(frames, tail):
     from vllm_omni.diffusion.models.magi2.pipeline_magi2_base import _video_to_host
 

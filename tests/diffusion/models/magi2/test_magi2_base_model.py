@@ -77,22 +77,24 @@ def _initialize(model: Magi2BaseTransformer) -> None:
                 buffer.copy_(torch.randn(buffer.shape, generator=generator) * 0.2)
 
 
-def _oracle() -> Magi2BaseTransformer:
-    model = Magi2BaseTransformer(_tiny_config()).eval()
+def _oracle(config: Magi2BaseConfig | None = None) -> Magi2BaseTransformer:
+    model = Magi2BaseTransformer(config if config is not None else _tiny_config()).eval()
     _initialize(model)
     return model
 
 
-def _inputs(padding: int = 3) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, int]:
+def _inputs(
+    padding: int = 3, *, width: int = 64, video_rows: int = 20, audio_rows: int = 8, text_rows: int = 6
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, int]:
     """Rows in pipeline order: video, audio, text, reference audio, reference video, then TEXT padding."""
 
     generator = torch.Generator(device="cpu").manual_seed(113)
-    kinds = [VIDEO] * 20 + [AUDIO] * 8 + [TEXT] * 6 + [AUDIO] * 2 + [VIDEO] * 1
+    kinds = [VIDEO] * video_rows + [AUDIO] * audio_rows + [TEXT] * text_rows + [AUDIO, AUDIO, VIDEO]
     valid = len(kinds)
     modality = torch.tensor(kinds + [TEXT] * padding)
     # The token rows are drawn first, so they are the same for every amount of padding.
-    x = torch.randn(valid, 64, generator=generator)
-    text = torch.randn(6, _TEXT_CHANNELS, generator=generator).bfloat16()
+    x = torch.randn(valid, width, generator=generator)
+    text = torch.randn(text_rows, _TEXT_CHANNELS, generator=generator).bfloat16()
     coords = torch.rand(valid, 10, generator=generator) * 5
     coords[:, 4:7] = torch.randint(1, 6, (valid, 3), generator=generator).float()
     coords[:, 7:10] = coords[:, 4:7]
@@ -108,6 +110,10 @@ def _checkpoint_dir(model: Magi2BaseTransformer, directory: str) -> None:
     """Write ``model`` the way the release ships it: safetensors shards and an index."""
 
     state = {name: tensor.detach().clone() for name, tensor in model.state_dict().items()}
+    _write_checkpoint(state, directory)
+
+
+def _write_checkpoint(state: dict[str, torch.Tensor], directory: str) -> None:
     names = sorted(state)
     shards = {"model-00001-of-00002.safetensors": names[::2], "model-00002-of-00002.safetensors": names[1::2]}
     weight_map = {}
