@@ -75,16 +75,10 @@ def test_base_parallel_invalid_combinations(parallel, match):
 
 @pytest.fixture
 def transport_selector(monkeypatch):
-    from vllm_omni.diffusion.attention.backends.utils import fa
     from vllm_omni.diffusion.distributed import ulysses_transport
-    from vllm_omni.diffusion.models.magi2.layers.cuda import attention_ops
 
     monkeypatch.setattr(base_parallel.current_omni_platform, "is_cuda", lambda: True)
     monkeypatch.setattr(base_parallel, "get_magi2_tp_group", lambda: Magi2ParallelGroup(None, 1, 0))
-    monkeypatch.setattr(base_parallel.base_policy, "deterministic", lambda: False)
-    monkeypatch.setattr(torch.accelerator, "current_device_index", lambda: 1)
-    monkeypatch.setattr(attention_ops, "_dense_fa4_kernel", lambda index: object() if index == 1 else None)
-    monkeypatch.setattr(fa, "resolve_vllm_flash_attn_version", lambda: 4)
     monkeypatch.setattr(base_parallel, "_copy_engine_ready", lambda: True)
     selector = Mock(return_value="copy_engine")
     monkeypatch.setattr(ulysses_transport, "select_transport", selector)
@@ -93,24 +87,22 @@ def transport_selector(monkeypatch):
 
 @pytest.mark.parametrize("degree", [4, 8])
 @pytest.mark.parametrize(
-    ("backend", "chunks", "selected", "eligible"),
+    ("backend", "chunks", "selected"),
     [
-        ("auto", 0, "copy_engine", True),
-        ("copy_engine", 0, "copy_engine", True),
-        ("auto", 0, "nccl", False),
-        ("nccl", 0, "nccl", False),
-        ("auto", 2, "copy_engine", False),
+        ("auto", 0, "copy_engine"),
+        ("copy_engine", 0, "copy_engine"),
+        ("auto", 0, "nccl"),
+        ("nccl", 0, "nccl"),
+        ("auto", 2, "copy_engine"),
     ],
 )
-def test_dense_attention_transport(transport_selector, degree, backend, chunks, selected, eligible):
+def test_ulysses_transport(transport_selector, degree, backend, chunks, selected):
     transport_selector.return_value = selected
     group = Magi2ParallelGroup(object(), degree, 0)
     cfg = _config(ulysses=degree, backend=backend, chunks=chunks)
     layout = BaseParallel.resolve(group, cfg)
     assert layout.copy_engine == (selected == "copy_engine")
     assert layout.overlap == chunks
-    assert (layout.dense_u4 is not None) == (eligible and degree == 4)
-    assert (layout.query_balance is not None) == (eligible and degree == 8)
     if backend == "nccl":
         transport_selector.assert_not_called()
     else:
@@ -119,25 +111,37 @@ def test_dense_attention_transport(transport_selector, degree, backend, chunks, 
         )
 
 
-@pytest.mark.parametrize("reason", ["deterministic", "fa3", "device", "peer"])
-def test_dense_attention_collective_fallback(monkeypatch, transport_selector, reason):
-    from vllm_omni.diffusion.attention.backends.utils import fa
-    from vllm_omni.diffusion.models.magi2.layers.cuda import attention_ops
+@pytest.mark.parametrize(("degree", "rank"), [(degree, rank) for degree in (4, 8) for rank in range(degree)])
+def test_copy_engine_preserves_padding_and_sink_ownership(monkeypatch, degree, rank):
+    from vllm_omni.diffusion.distributed import a2a_permute as ce
 
-    if reason == "deterministic":
-        monkeypatch.setattr(base_parallel.base_policy, "deterministic", lambda: True)
-    elif reason == "device":
-        monkeypatch.setattr(attention_ops, "_dense_fa4_kernel", lambda _: None)
-    elif reason == "fa3":
-        monkeypatch.setattr(fa, "resolve_vllm_flash_attn_version", lambda: 3)
-    vote = Mock(side_effect=[True, False])
-    monkeypatch.setattr(base_parallel, "agree_enabled", vote)
-    group = Magi2ParallelGroup(object(), 8, 0)
-    layout = BaseParallel.resolve(group, _config(ulysses=8))
-    transport_selector.assert_called_once()
-    assert vote.call_count == 2
-    vote.assert_called_with(group, reason == "peer")
-    assert layout.copy_engine and layout.query_balance is None
+    gen = torch.Generator().manual_seed(90)
+    valid = 9
+    rows = (valid + degree - 1) // degree
+    q, k, v = [torch.randn(rows * degree, h, 128, generator=gen).bfloat16() for h in (64, 8, 8)]
+    sinks = torch.randn(64, generator=gen)
+    meta = SimpleNamespace(extra={"magi2_valid": valid, "magi2_sinks": sinks})
+    owner = Magi2ParallelGroup(SimpleNamespace(group_name="test"), degree, rank)
+    layout = BaseParallel(owner, owner, copy_engine=True)
+    local = slice(rank * rows, (rank + 1) * rows)
+    heads = slice(rank * 64 // degree, (rank + 1) * 64 // degree)
+    kv = slice(rank * 8 // degree, (rank + 1) * 8 // degree)
+    expected = modeling.attention_with_sinks(q[:, heads], k[:, kv], v[:, kv], sinks[heads], valid)
+
+    def forward(query, key, value, name, size, zero_copy):
+        assert name == "test" and size == degree and zero_copy
+        for source, full in zip((query, key, value), (q, k, v), strict=True):
+            assert torch.equal(source[0], full[local])
+        return q[None, :, heads], k[None, :, kv], v[None, :, kv]
+
+    reverse = Mock(side_effect=lambda result, name, size: result)
+    monkeypatch.setattr(ce, "ulysses_qkv_fwd_group", forward)
+    monkeypatch.setattr(ce, "ulysses_o_rev", reverse)
+    kernel = modeling.Magi2BaseAttentionKernel(layout)
+    out = kernel(q[local], k[local], v[local], meta)
+    reverse.assert_called_once()
+    assert torch.equal(out.view(torch.int16), expected.view(torch.int16))
+    assert not out[valid:].count_nonzero()
 
 
 @pytest.mark.parametrize("reason", ["advanced_uaa", "cpu", "tensor_parallel"])
@@ -148,7 +152,7 @@ def test_auto_transport_respects_other_layouts(monkeypatch, transport_selector, 
     cfg = _config(ulysses=4, tp=tp, mode="advanced_uaa" if reason == "advanced_uaa" else "strict")
     layout = BaseParallel.resolve(Magi2ParallelGroup(object(), 4, 0), cfg)
     transport_selector.assert_not_called()
-    assert not layout.copy_engine and layout.dense_u4 is None
+    assert not layout.copy_engine
 
 
 @pytest.mark.parametrize("data_parallel", [False, True])
@@ -303,7 +307,7 @@ def test_automatic_ce_requires_runtime_on_every_rank(monkeypatch, transport_sele
     monkeypatch.setattr(base_parallel, "agree_enabled", vote)
     layout = BaseParallel.resolve(group, _config(ulysses=4))
     vote.assert_called_once_with(group, local)
-    assert not layout.copy_engine and layout.dense_u4 is None
+    assert not layout.copy_engine
 
 
 def test_ce_auto_tolerates_missing_runtime(monkeypatch):

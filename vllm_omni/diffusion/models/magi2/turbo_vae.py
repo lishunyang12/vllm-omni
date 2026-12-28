@@ -7,8 +7,8 @@
 Adapted from SandAI's MAGI-2 Preview inference implementation. Training-only
 modules and MagiCompiler integration are intentionally omitted.
 
-On eligible BF16 inputs the decoder combines normalization, activation
-and edge padding. PyTorch computes the channel reduction for every layout.
+On eligible BF16 CUDA inputs the decoder combines normalization and
+activation. PyTorch computes the channel reduction.
 """
 
 from __future__ import annotations
@@ -152,7 +152,6 @@ class _RMSNorm(nn.Module):
         super().__init__()
         self.eps = eps
         self.fused_rms_norm = False
-        self.fuse_edges = False
 
     def forward(self, x: torch.Tensor, activation: nn.Module | None = None) -> torch.Tensor:
         if self.fused_rms_norm and x.is_cuda and not torch.is_grad_enabled() and not torch.compiler.is_compiling():
@@ -176,8 +175,6 @@ class _RMSNorm(nn.Module):
 
 class _CausalConv3d(nn.Module):
     """Checkpoint-compatible non-causal 3-D convolution with edge time padding."""
-
-    fuse_edges = False
 
     def __init__(
         self,
@@ -203,13 +200,6 @@ class _CausalConv3d(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         temporal_pad = (self.kernel_size[0] - 1) // 2
-        if self.fuse_edges and temporal_pad <= 1 and not torch.compiler.is_compiling():
-            from .layers.cuda.turbo_vae_conv import biased_conv, supported
-
-            if supported(x):
-                if temporal_pad:
-                    x = torch.cat((x[:, :, :1], x, x[:, :, -1:]), dim=2)
-                return biased_conv(self.conv, x)
         if temporal_pad:
             x = torch.cat(
                 [
@@ -249,16 +239,8 @@ class _ResNetBlock3d(nn.Module):
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         activation = self.replace_nonlinearity if self.is_upsampler_modified else self.nonlinearity
-        if self.norm1.fuse_edges and not torch.compiler.is_compiling():
-            from .layers.cuda.turbo_vae_conv import norm_conv
-
-            x = norm_conv(self.norm1, activation, self.conv1, inputs)
-            if self.norm3 is None and self.conv_shortcut is None:
-                return norm_conv(self.norm2, self.nonlinearity, self.conv2, x, inputs)
-            x = norm_conv(self.norm2, self.nonlinearity, self.conv2, x)
-        else:
-            x = self.conv1(self.norm1(inputs, activation))
-            x = self.conv2(self.norm2(x, self.nonlinearity))
+        x = self.conv1(self.norm1(inputs, activation))
+        x = self.conv2(self.norm2(x, self.nonlinearity))
         residual = self.norm3(inputs) if self.norm3 is not None else inputs
         if self.conv_shortcut is not None:
             residual = self.conv_shortcut(residual)
@@ -266,14 +248,7 @@ class _ResNetBlock3d(nn.Module):
 
 
 class _WanUpsample(nn.Upsample):
-    fuse_edges = False
-
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        if self.fuse_edges and not torch.compiler.is_compiling():
-            from .layers.cuda.turbo_vae_conv import supported_upsample
-
-            if supported_upsample(x):
-                return super().forward(x)
         return super().forward(x.float()).type_as(x)
 
 
@@ -481,14 +456,9 @@ class Magi2TurboVAEDecoder(nn.Module, DistributedVaeMixin):
             use_unpatchify=bool(config["use_unpatchify"]),
         ).to(device=device, dtype=dtype)
         if fused_rms_norm:
-            from .layers.cuda.turbo_vae_conv import available
-
-            fast_turbo = available()
             for layer in self.decoder.modules():
                 if isinstance(layer, _RMSNorm):
                     layer.fused_rms_norm = True
-                if isinstance(layer, (_CausalConv3d, _RMSNorm, _WanUpsample)):
-                    layer.fuse_edges = fast_turbo
         self.register_buffer(
             "latent_mean",
             torch.tensor(_WAN22_LATENT_MEAN, dtype=torch.float32, device=device),

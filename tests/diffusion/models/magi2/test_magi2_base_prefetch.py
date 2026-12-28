@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
-"""Request-scoped prefetch and Turbo edge-padding checks."""
+"""Check request isolation and seed handling during MAGI-2 input prefetch."""
 
 from contextlib import nullcontext
 from threading import Event
@@ -11,15 +11,11 @@ import pytest
 import torch
 from torch import nn
 
-from tests.helpers.mark import hardware_test
 from vllm_omni.diffusion.models.magi2 import pipeline_magi2_base as base
-from vllm_omni.diffusion.models.magi2.layers.cuda import turbo_vae_conv as kernels
-from vllm_omni.diffusion.models.magi2.turbo_vae import _CausalConv3d, _RMSNorm
 
-pytestmark = [pytest.mark.core_model, pytest.mark.diffusion]
+pytestmark = [pytest.mark.core_model, pytest.mark.diffusion, pytest.mark.cpu]
 
 
-@pytest.mark.cpu
 def test_prefetch_keeps_slots_and_does_not_share_request_data(monkeypatch):
     pipe = base.Magi2BasePipeline.__new__(base.Magi2BasePipeline)
     nn.Module.__init__(pipe)
@@ -89,7 +85,6 @@ def test_prefetch_keeps_slots_and_does_not_share_request_data(monkeypatch):
         pipe._encode_conditions("prompt", media, 2, 3)
 
 
-@pytest.mark.cpu
 @pytest.mark.parametrize("unavailable", [False, True])
 def test_sampler_uses_request_seed_during_prefetch(monkeypatch, unavailable):
     pipe = base.Magi2BasePipeline.__new__(base.Magi2BasePipeline)
@@ -124,49 +119,3 @@ def test_sampler_uses_request_seed_during_prefetch(monkeypatch, unavailable):
             (1, base.MAGI2_BASE_GENERATION_CONFIG.video_latent_channels, *grid), seed=seed, stream="base_video"
         )
         assert torch.equal(video.view(torch.int32), expected.view(torch.int32))
-
-
-@pytest.mark.cpu
-def test_turbo_fast_path_rejects_cpu():
-    x = torch.empty(1, 512, 8, 45, 80, dtype=torch.bfloat16)
-    assert not kernels.supported(x)
-    assert kernels.normalize_and_pad(x, 1e-8, nn.SiLU()) is None
-    assert not kernels.supported_upsample(x[0])
-
-
-@hardware_test(res={"cuda": ["B200", "H100", "H200"]}, num_cards=1)
-@pytest.mark.parametrize("transposed", [False, True])
-@torch.inference_mode()
-def test_fused_edges_bias_and_skip(transposed):
-    if not kernels.available():
-        pytest.skip("Requires SM103")
-    x = torch.randn((1, 512, 8, 45, 80), device="cuda", dtype=torch.bfloat16)
-    if transposed:
-        x = x.transpose(1, 2).contiguous().transpose(1, 2)
-    assert kernels.supported(x)
-    assert not kernels.supported(x.float())
-    assert not kernels.supported(x[..., :40])
-    assert not kernels.supported(x.transpose(3, 4))
-    layer = _CausalConv3d(512, 512).to(device=x.device, dtype=x.dtype)
-    norm = _RMSNorm()
-    norm.fused_rms_norm = True
-    for activation in (nn.SiLU(), nn.ReLU()):
-        expected = layer(norm(x, activation)) + x
-        got = kernels.norm_conv(norm, activation, layer, x, x)
-        assert torch.equal(got.view(torch.int16), expected.view(torch.int16))
-
-
-@hardware_test(res={"cuda": ["B200", "H100", "H200"]}, num_cards=1)
-@torch.inference_mode()
-@pytest.mark.parametrize("shape", [(1, 128, 7, 17, 23), (1, 128, 29, 360, 640)])
-def test_turbo_padding_preserves_fp32_reduction(shape):
-    if not kernels.available():
-        pytest.skip("Requires SM103")
-    x = torch.randn(shape, device="cuda", dtype=torch.bfloat16)
-    norm = _RMSNorm()
-    activation = nn.SiLU()
-    y = norm(x, activation)
-    expected = torch.cat((y[:, :, :1], y, y[:, :, -1:]), dim=2)
-    actual = kernels.normalize_and_pad(x, norm.eps, activation)
-    assert actual is not None
-    assert torch.equal(actual.view(torch.int16), expected.view(torch.int16))

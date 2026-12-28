@@ -88,7 +88,7 @@ def test_sage_corrects_natural_lse_once_and_never_reads_padding(monkeypatch, maj
         patch.setattr(pkg, "core", SimpleNamespace(SM90_ENABLED=False, SM89_ENABLED=False))
         with pytest.raises(ImportError, match="CUDA extension"):
             resolve({"per_role": {"self": "SAGE_ATTN"}})
-    layout = BaseParallel(_SINGLE, _SINGLE, query_balance=Mock())
+    layout = BaseParallel(_SINGLE, _SINGLE)
     layer = Magi2BaseAttentionKernel(layout)
     layer.approximate = resolve({"per_role": {"self": "SAGE_ATTN"}})
     metadata = AttentionMetadata(extra={"magi2_valid": n, "magi2_video_rows": 9, "magi2_sinks": sinks})

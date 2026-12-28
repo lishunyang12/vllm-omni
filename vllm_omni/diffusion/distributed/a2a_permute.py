@@ -422,23 +422,6 @@ def _exchange_ce(
     return plan.run(inputs, zero_copy)
 
 
-def ulysses_ce_transient(
-    x: torch.Tensor, group_name: str, world_size: int, sibling: torch.Stream, *, reverse: bool
-) -> torch.Tensor:
-    """Exchange one tensor and let independent work follow the opening barrier.
-
-    Only the caller stream may read the returned view. Consume it before the
-    next exchange. The sibling stream must use independent inputs and outputs.
-    """
-    result = _exchange_ce((x,), group_name, world_size, reverse=reverse, zero_copy=True)
-    plan = _SYMM_WORKSPACES[(x.device, group_name)].ce_plans[(reverse, 1)]
-    if plan.use_graph:
-        sibling.wait_stream(plan.current)
-    else:
-        plan.ready.wait(sibling)
-    return result
-
-
 @torch.library.custom_op("vllm_omni_a2a::ulysses_qkv_ce", mutates_args=(), device_types="cuda")
 def ulysses_qkv_ce(
     query: torch.Tensor,

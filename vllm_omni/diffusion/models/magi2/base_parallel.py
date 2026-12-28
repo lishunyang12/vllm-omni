@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import torch
@@ -35,8 +35,6 @@ if TYPE_CHECKING:
     from vllm_omni.diffusion.data import DiffusionParallelConfig
 
     from .configuration_magi2_base import Magi2BaseConfig
-    from .layers.cuda.base_query_balance import QueryBalance
-    from .layers.cuda.base_query_shift import DenseU4
 
 logger = init_logger(__name__)
 _SINGLE = Magi2ParallelGroup(None, 1, 0)
@@ -124,8 +122,6 @@ class BaseParallel:
     advanced: bool = False
     copy_engine: bool = False
     overlap: int = 0
-    query_balance: QueryBalance | None = field(default=None, repr=False, compare=False)
-    dense_u4: DenseU4 | None = field(default=None, repr=False, compare=False)
 
     @classmethod
     def resolve(cls, ulysses: Magi2ParallelGroup, cfg: DiffusionParallelConfig | None) -> BaseParallel:
@@ -152,10 +148,10 @@ class BaseParallel:
             raise ValueError("MAGI-2 configured TP/SP/Ulysses topology differs from the initialized groups")
         chunks = int(getattr(cfg, "ulysses_overlap_chunks", 0) or 0)
         advanced = cfg.ulysses_mode == "advanced_uaa"
-        dense_topology = not advanced and tp.world_size == outer.world_size == 1 and ulysses.world_size in (4, 8)
+        auto_copy_engine = not advanced and tp.world_size == outer.world_size == 1 and ulysses.world_size in (4, 8)
         backend = "copy_engine" if chunks else getattr(cfg, "ulysses_a2a_backend", "auto")
         ce = False
-        if backend == "copy_engine" or (backend == "auto" and dense_topology and current_omni_platform.is_cuda()):
+        if backend == "copy_engine" or (backend == "auto" and auto_copy_engine and current_omni_platform.is_cuda()):
             from vllm_omni.diffusion.distributed.ulysses_transport import select_transport
 
             if not current_omni_platform.is_cuda() or ulysses.group is None:
@@ -166,28 +162,7 @@ class BaseParallel:
             )
         if ce and backend == "auto":
             ce = agree_enabled(ulysses, _copy_engine_ready())
-        balance = None
-        dense_u4 = None
-        if ce and dense_topology and not chunks and ulysses.group is not None:
-            from vllm_omni.diffusion.attention.backends.utils.fa import resolve_vllm_flash_attn_version
-
-            from .layers.cuda.attention_ops import _dense_fa4_kernel
-
-            dense = agree_enabled(
-                ulysses,
-                not base_policy.deterministic()
-                and _dense_fa4_kernel(torch.accelerator.current_device_index()) is not None
-                and resolve_vllm_flash_attn_version() == 4,
-            )
-            if dense and ulysses.world_size == 8:
-                from .layers.cuda.base_query_balance import QueryBalance
-
-                balance = QueryBalance(ulysses.group)
-            elif dense:
-                from .layers.cuda.base_query_shift import DenseU4
-
-                dense_u4 = DenseU4()
-        return cls(sp, ulysses, tp, outer, ring, advanced, ce, chunks, balance, dense_u4)
+        return cls(sp, ulysses, tp, outer, ring, advanced, ce, chunks)
 
 
 def _regional_attention(

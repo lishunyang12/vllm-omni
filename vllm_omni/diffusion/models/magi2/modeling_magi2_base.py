@@ -77,8 +77,6 @@ if TYPE_CHECKING:
     from vllm_omni.diffusion.attention.backends.rainfusion_attn import RainFusionConfig
     from vllm_omni.diffusion.data import DiffusionParallelConfig
 
-    from .layers.cuda.base_query_balance import QueryBalance
-    from .layers.cuda.base_query_shift import DenseU4
 
 VIDEO, AUDIO, TEXT = 0, 1, 2
 NUM_MODALITY = 3
@@ -400,15 +398,10 @@ def _attention_block(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) -> tuple
     if q.is_cuda and current_omni_platform.is_cuda():
         from vllm_omni.diffusion.attention.backends.utils.fa import vllm_flash_attn_varlen_with_lse
 
-        from .layers.cuda.attention_ops import base_flash_attn_version, single_sequence_fa4
+        from .layers.cuda.attention_ops import base_flash_attn_version
 
         deterministic = base_policy.deterministic()
         version = base_flash_attn_version(deterministic=deterministic)
-        if version == 4 and _optimized_kernels_enabled(q):
-            result = single_sequence_fa4(q, k, v)
-            if result is not None:
-                return result
-
         bounds = torch.arange(0, 2 * q.shape[0], q.shape[0], device=q.device, dtype=torch.int32)
         kv_bounds = bounds
         if k.shape[0] != q.shape[0]:
@@ -452,7 +445,6 @@ def attention_with_sinks(
     sinks: torch.Tensor,
     valid: int,
     *,
-    balance: QueryBalance | DenseU4 | None = None,
     block: BlockFn | None = None,
 ) -> torch.Tensor:
     """Softmax attention of every one of the first ``valid`` rows over the same rows.
@@ -471,8 +463,6 @@ def attention_with_sinks(
         return q.new_zeros(rows, heads, dim)
     if block is None:
         block = _attention_block
-    if balance is not None:
-        block = partial(balance.run, block)
     out, lse = block(q[:valid], k[:valid], v[:valid])
     return _scale_sink(out, lse, sinks, q)
 
@@ -572,13 +562,6 @@ class Magi2BaseAttentionKernel(nn.Module):
                 return result if result is not None else attention_with_sinks(q, k, v, sink, length)
 
             attend = sparse
-        elif layout.dense_u4 is not None and _optimized_kernels_enabled(query):
-            attend = partial(attention_with_sinks, balance=layout.dense_u4)
-        elif layout.query_balance is not None and _optimized_kernels_enabled(query):
-            result = layout.query_balance.exchange(query, key, value, sinks, valid, _scale_sink)
-            if result is not None:
-                return result
-            attend = partial(attention_with_sinks, balance=layout.query_balance)
         elif (
             self.sage_attention
             and current_omni_platform.is_musa()
@@ -601,9 +584,7 @@ class Magi2BaseAttentionKernel(nn.Module):
             and current_omni_platform.is_musa()
             and self.rainfusion_config is None
             and self.approximate is None
-            and layout.dense_u4 is None
             and not self.sparse_window
-            and layout.query_balance is None
             and not (layout.copy_engine or layout.overlap or layout.outer.world_size > 1)
             and layout.ulysses.world_size > 1
             and valid > 0
@@ -1014,14 +995,10 @@ class Magi2BaseMultiHeadMoE(nn.Module):
             # One kernel for sigmoid, biased top-k and the L1 norm. It picks
             # the same experts unless two biased scores tie within a few ULP.
             from .layers.cuda.base_row_kernels import widen_rows
-            from .layers.cuda.base_rows_sm103 import route_topk
             from .layers.cuda.mh_moe import compute_topk_probs_and_indices
 
             logits = torch.einsum("shd,hed->hse", widen_rows(x), gate)
-            routed = route_topk(logits, bias, self.top_k)
-            if routed is None:
-                routed = compute_topk_probs_and_indices(logits, self.top_k, expert_bias=bias)
-            probs, ids = routed
+            probs, ids = compute_topk_probs_and_indices(logits, self.top_k, expert_bias=bias)
             return probs * self.route_scale, ids
         logits = torch.einsum("shd,hed->hse", x.float(), gate)
         if _use_musa_kernels(x):
@@ -1056,15 +1033,7 @@ class Magi2BaseMultiHeadMoE(nn.Module):
         if self._use_routed_kernels(x):
             from .layers.cuda.base_moe_kernels import routed_experts_bf16
 
-            return routed_experts_bf16(
-                x,
-                probs,
-                ids,
-                self.W_gate_up,
-                self.W_down,
-                gate_up_scale=getattr(self, "W_gate_up_scale", None),
-                down_scale=getattr(self, "W_down_scale", None),
-            )
+            return routed_experts_bf16(x, probs, ids, self.W_gate_up, self.W_down)
         if _use_musa_kernels(x) and self.head_start + self.local_heads <= self.head_stop:
             from .layers.musa.base_moe import routed_experts
 
@@ -1094,7 +1063,6 @@ class Magi2BaseMultiHeadMoE(nn.Module):
             not _optimized_kernels_enabled(x)
             or x.shape[0] < _ROUTED_KERNEL_MIN_TOKENS
             or self.head_start + self.local_heads > self.head_stop
-            or self.W_gate_up.dtype != torch.bfloat16
         ):
             return False
         from .layers.cuda.base_moe_kernels import routed_experts_supported
@@ -1199,7 +1167,6 @@ class Magi2BaseMoELayer(nn.Module):
         super().__init__()
         layout = layout or BaseParallel.resolve(get_magi2_ulysses_group(), None)
         tp = layout.tp
-        self._can_overlap_ffn = layout.copy_engine and tp.world_size == 1 and not layout.overlap
         self.use_mhmoe = False
         hidden, moe, mid = config.hidden_size, config.moe, config.moe_width
         weight_dtype = torch.float8_e4m3fn if config.moe.offline_fp8_block128 else torch.bfloat16
@@ -1226,12 +1193,6 @@ class Magi2BaseMoELayer(nn.Module):
     def forward(self, x: torch.Tensor | list, ctx: ForwardContext) -> torch.Tensor:
         if isinstance(x, list):
             x = x.pop()
-        if self._can_overlap_ffn and _optimized_kernels_enabled(x):
-            from .layers.cuda.base_rows_sm103 import overlap_ffn
-
-            result = overlap_ffn(self, x, ctx)
-            if result is not None:
-                return result
         x = self.pre_norm(x, ctx.sizes)
         if self.use_mhmoe and self.moe_mlp._use_npu_experts(x):
             from .layers.npu.mh_moe import fused_mhmoe
@@ -1308,17 +1269,12 @@ class Magi2BaseHyperConnection(nn.Module):
         fused = _use_mhc_kernels(s)
         if fused:
             from .layers.cuda.base_mhc_kernels import mhc_mean_square, mhc_pre_mix, mhc_sinkhorn
-            from .layers.cuda.base_rows_sm103 import mhc_project
 
             # The norm is one scale per row: apply it to the logits, not to the streams.
-            projected = mhc_project(s, self.proj)
-            if projected is None:
-                projection_input = torch.empty_like(s.flatten(1), dtype=torch.float32)
-                mean = mhc_mean_square(s, cast_out=projection_input)
-                logits = self.proj(projection_input, ctx.sizes)
-                del projection_input
-            else:
-                mean, logits = projected
+            projection_input = torch.empty_like(s.flatten(1), dtype=torch.float32)
+            mean = mhc_mean_square(s, cast_out=projection_input)
+            logits = self.proj(projection_input, ctx.sizes)
+            del projection_input
             h = logits * torch.rsqrt(mean + 1e-6)[:, None] + self.bias
         else:
             streams = s.flatten(1)
@@ -1548,7 +1504,10 @@ class Magi2BaseTransformerBlock(nn.Module):
         state = [hidden_states]
         del hidden_states
         for layer in self.layers:
-            state.append(_run_module(layer, state, rope, ctx))
+            if type(layer) is Magi2BaseTransformerLayer:
+                state.append(_run_module(layer, state, rope, ctx))
+            else:
+                state.append(layer(state.pop(), rope, ctx))
         return state[0]
 
     def __iter__(self):
@@ -1641,10 +1600,6 @@ class Magi2BaseTransformer(nn.Module):
         ``video_in_channels``).
         """
 
-        if _optimized_kernels_enabled(x) and base_policy.sm103(x.device):
-            from .layers.cuda.base_moe_kernels import reset_workspace_budget
-
-            reset_workspace_budget()
         group = self.layout.sp
         ctx, rope, first, last = packed_metadata or self.prepare_metadata(coords, modality, valid, video_rows)
         x, time_features = (shard_sequence(tensor, ctx.split_sizes, group)[0] for tensor in (x, time_features))

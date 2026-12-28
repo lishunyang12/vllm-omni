@@ -69,14 +69,10 @@ def try_rmsnorm_activation(x: torch.Tensor, eps: float, activation: nn.Module | 
     if rows > 65535:
         return None
 
-    inv = inverse_rms(x, eps)
+    squares = torch.empty_like(x, dtype=torch.float32)
+    _square[(triton.cdiv(x.numel(), 2048),)](x, squares, x.numel(), 2048, num_warps=4)
+    inv = torch.rsqrt(squares.mean(1, keepdim=True) + eps)
+    del squares
     out = torch.empty_like(x)
     _scale[(triton.cdiv(stride, 2048), rows)](x, inv, out, stride, channels, 2048, act, num_warps=4)
     return out
-
-
-def inverse_rms(x: torch.Tensor, eps: float) -> torch.Tensor:
-    """Preserve ATen's layout-dependent reduction order for regular and padded consumers."""
-    squares = torch.empty_like(x, dtype=torch.float32)
-    _square[(triton.cdiv(x.numel(), 2048),)](x, squares, x.numel(), 2048, num_warps=4)
-    return torch.rsqrt(squares.mean(1, keepdim=True) + eps)

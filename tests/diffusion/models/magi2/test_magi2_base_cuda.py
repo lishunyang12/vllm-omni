@@ -11,7 +11,6 @@ import torch
 import vllm_omni.diffusion.models.magi2.modeling_magi2_base as modeling_module
 from tests.diffusion.models.magi2.test_magi2_base_model import _initialize, _inputs, _tiny_config
 from tests.helpers.mark import hardware_test
-from vllm_omni.diffusion.attention.backends.utils.fa import resolve_vllm_flash_attn_version
 from vllm_omni.diffusion.models.magi2.base_weights import load_fp8_bank
 from vllm_omni.diffusion.models.magi2.configuration_magi2_base import Magi2BaseMoEConfig
 from vllm_omni.diffusion.models.magi2.layers.cuda import base_mhc_kernels as mhc_kernels
@@ -105,25 +104,24 @@ def test_routed_kernels_are_at_least_as_accurate_as_the_expert_loop(tokens):
 
 
 @hardware_test(res=_CUDA, num_cards=1)
-def test_routed_fp8_kernels_match_dequantized_banks():
+def test_native_fp8_experts_use_dequantized_weights(monkeypatch):
     moe, x = _moe(), _heads(137)
+    monkeypatch.setattr(modeling_module, "_ROUTED_KERNEL_MIN_TOKENS", 1)
+    config = Magi2BaseMoEConfig(
+        num_heads=_HEADS, num_experts=_EXPERTS, top_k=_TOP_K, expert_intermediate_size=_D_EXPERT, online_fp8=True
+    )
+    quantized = Magi2BaseMultiHeadMoE(_HEADS * _D_HEAD, config, ep_group=moe.ep_group).cuda().eval()
     with torch.inference_mode():
         probs, ids = moe._route(x)
-        gate_up = torch.empty_like(moe.W_gate_up, dtype=torch.float8_e4m3fn)
-        down = torch.empty_like(moe.W_down, dtype=torch.float8_e4m3fn)
-        gate_up_scale = torch.empty(gate_up.shape[:-1], dtype=torch.float32, device=x.device)
-        down_scale = torch.empty(down.shape[:-1], dtype=torch.float32, device=x.device)
-        load_fp8_bank(gate_up, gate_up_scale, moe.W_gate_up)
-        load_fp8_bank(down, down_scale, moe.W_down)
-        with pytest.raises(ValueError, match="FP32 row scales"):
-            kernels.routed_experts_bf16(x, probs, ids, gate_up, down)
-        actual = kernels.routed_experts_bf16(
-            x, probs, ids, gate_up, down, gate_up_scale=gate_up_scale, down_scale=down_scale
-        )
-        moe.W_gate_up.copy_(gate_up.float() * gate_up_scale[..., None])
-        moe.W_down.copy_(down.float() * down_scale[..., None])
-        reference = _exact(moe, x, probs, ids)
-        assert _relative_error(actual, reference) < 0.01
+        for name in ("W_gate_up", "W_down"):
+            weight = getattr(moe, name)
+            packed = getattr(quantized, name)
+            scale = getattr(quantized, f"{name}_scale")
+            load_fp8_bank(packed, scale, weight)
+            weight.copy_(packed.float() * scale[..., None])
+        assert not quantized._use_routed_kernels(x)
+        actual = quantized._experts(x, probs, ids)
+        assert _relative_error(actual, _exact(moe, x, probs, ids)) < 0.01
 
 
 @hardware_test(res=_CUDA, num_cards=1)
@@ -144,8 +142,7 @@ def test_routed_kernels_fall_back_to_a_smaller_tile(monkeypatch):
     moe, x = _moe(), _heads(300)
     launch, attempts = kernels._launch, []
 
-    def reject_first_tile(*args, gather=False):
-        assert not gather
+    def reject_first_tile(*args):
         attempts.append(args[-1])
         if args[-1] == kernels._TILE_CANDIDATES[0]:
             raise kernels.triton.runtime.errors.OutOfResources(528, 512, "shared memory")
@@ -163,65 +160,6 @@ def test_routed_kernels_fall_back_to_a_smaller_tile(monkeypatch):
     # Tiles change how a row is blocked, not the order of its FP32 sum.
     torch.testing.assert_close(first.float(), expected.float(), atol=2e-2, rtol=2e-2)
     assert torch.equal(first, second)
-
-
-@pytest.mark.cpu
-def test_sm103_gather_selection_and_chunk_bounds(monkeypatch):
-    with torch.device("meta"):
-        x = torch.empty(234248, 2, 512, dtype=torch.bfloat16)
-        gate = torch.empty(512, 4096, 512, dtype=torch.bfloat16)
-        down = torch.empty(512, 512, 2048, dtype=torch.bfloat16)
-        probs = torch.empty(2, len(x), 8, dtype=torch.float32)
-        ids = torch.empty_like(probs, dtype=torch.long)
-    chunk = kernels._gather_chunk
-    monkeypatch.setattr(kernels, "_gather_descriptor", lambda _: object())
-    assert chunk(x, probs, ids, gate, down, None) == 0
-    monkeypatch.setattr(kernels.base_sm103, "sm103_inference", lambda _: True)
-    for size, rows in ((4, 61440), (16, len(x))):
-        monkeypatch.setattr(kernels, "_gather_budget", lambda _, size=size: size << 30)
-        assert chunk(x, probs, ids, gate, down, None) == rows
-        assert chunk(x, probs, ids, gate, down, 4 << 30) == 61440
-        assert chunk(x, probs, ids, gate, down, 32 << 20) == 0
-        assert chunk(x[:129], probs[:, :129], ids[:, :129], gate, down, None) == 0
-        assert chunk(x, probs, ids, gate[:256], down[:256], None) == 0
-        assert chunk(x, probs, ids, gate.to(torch.float8_e4m3fn), down.to(torch.float8_e4m3fn), None) == 0
-    monkeypatch.setattr(kernels, "_gather_descriptor", lambda _: None)
-    assert chunk(x, probs, ids, gate, down, None) == 0
-
-
-@hardware_test(res=_CUDA, num_cards=1)
-def test_sm103_gather_matches_bf16_across_chunk_and_padding_boundaries(monkeypatch):
-    device = torch.device("cuda", torch.accelerator.current_device_index())
-    if kernels._gather_descriptor(device) is None:
-        pytest.skip("Requires SM103 with TMA gather")
-    rnd = torch.Generator(device=device).manual_seed(571)
-    tokens = 61449
-    with torch.inference_mode():
-        x = torch.randn(tokens, 2, 512, dtype=torch.bfloat16, device=device, generator=rnd)
-        gate = torch.empty(512, 4096, 512, dtype=x.dtype, device=device).normal_(std=0.04, generator=rnd)
-        down = torch.empty(512, 512, 2048, dtype=x.dtype, device=device).normal_(std=0.02, generator=rnd)
-        ids = torch.randint(256, (2, tokens, 8), device=device, generator=rnd)
-        probs = torch.rand(2, tokens, 8, device=device, generator=rnd)
-        with monkeypatch.context() as patch:
-            patch.setattr(kernels, "_gather_descriptor", lambda _: None)
-            expected = kernels.routed_experts_bf16(x, probs, ids, gate, down)
-        monkeypatch.setattr(kernels.base_sm103, "experts", lambda *args: False)
-        launch = kernels._launch
-        lengths = []
-
-        def record(*args, gather=False):
-            assert gather
-            lengths.append(args[0].shape[0] // 2)
-            return launch(*args, gather=gather)
-
-        monkeypatch.setattr(kernels, "_launch", record)
-        for size, expected_lengths in ((4, [61440, 9]), (16, [tokens])):
-            monkeypatch.setattr(kernels, "_gather_budget", lambda _, size=size: size << 30)
-            lengths.clear()
-            actual = kernels.routed_experts_bf16(x, probs, ids, gate, down)
-            assert lengths == expected_lengths
-            assert torch.isfinite(actual).all()
-            assert torch.equal(actual.view(torch.int16), expected.view(torch.int16))
 
 
 @hardware_test(res=_CUDA, num_cards=1)
@@ -478,56 +416,6 @@ def test_fused_kernels_keep_the_model_output_and_deterministic_mode_keeps_the_re
 
 
 @hardware_test(res=_CUDA, num_cards=1)
-def test_single_sequence_fa4_matches_packed_attention_and_lse(monkeypatch):
-    from vllm_omni.diffusion.models.magi2.layers.cuda.attention_ops import (
-        _dense_fa4_kernel,
-        single_sequence_fa4,
-    )
-
-    if resolve_vllm_flash_attn_version() != 4 or _dense_fa4_kernel(0) is None:
-        pytest.skip("Requires SM103 and vLLM's dense FA4 kernel")
-    generator = torch.Generator(device="cuda").manual_seed(4)
-    qkv = torch.randn((65541, 10, 128), dtype=torch.bfloat16, generator=generator, device="cuda")
-    q, k, v = qkv.split((8, 1, 1), dim=1)
-    assert single_sequence_fa4(q[:5], k[:5], v[:5]) is None
-    assert single_sequence_fa4(q, k[:-1], v[:-1]) is None
-    with monkeypatch.context() as patch:
-        patch.setattr(modeling_module, "_optimized_kernels_enabled", lambda _: False)
-        reference = modeling_module._attention_block(q, k, v)
-    dense = single_sequence_fa4(q, k, v)
-    assert dense is not None
-    actual = modeling_module._attention_block(q, k, v)
-    for a, b, c in zip(actual, dense, reference):
-        assert torch.equal(a, b)
-        torch.testing.assert_close(a, c, atol=1e-4, rtol=1e-3)
-
-
-@hardware_test(res=_CUDA, num_cards=1)
-@torch.inference_mode()
-def test_sm103_schedule_preserves_dense_attention_and_sink_bits(monkeypatch):
-    from vllm_omni.diffusion.models.magi2.layers.cuda import attention_ops
-
-    rows = 65543
-    if attention_ops._dense_fa4_kernel(0) is None or attention_ops._sm103_schedule(rows, 0) is None:
-        pytest.skip("Requires SM103 and vLLM FA4 forward configuration")
-    gen = torch.Generator(device="cuda").manual_seed(12)
-    qkv = torch.randn((rows, 10, 128), device="cuda", dtype=torch.bfloat16, generator=gen)
-    inputs = tuple(x.contiguous() for x in qkv.split([8, 1, 1], dim=1))
-    with monkeypatch.context() as patch:
-        patch.setattr(attention_ops, "_sm103_schedule", lambda *_: None)
-        reference = attention_ops.single_sequence_fa4(*inputs)
-    actual = attention_ops.single_sequence_fa4(*inputs)
-    assert reference is not None and actual is not None
-    for out, expected in zip(actual, reference):
-        assert torch.equal(out.contiguous().view(torch.uint8), expected.contiguous().view(torch.uint8))
-    monkeypatch.setattr(attention_ops, "_sm103_schedule", lambda *_: None)
-    fallback = attention_ops.single_sequence_fa4(*inputs)
-    assert fallback is not None
-    for out, expected in zip(fallback, reference):
-        assert torch.equal(out, expected)
-
-
-@hardware_test(res=_CUDA, num_cards=1)
 def test_pinned_video_to_host_matches_synchronous_transfer():
     from vllm_omni.diffusion.models.magi2.pipeline_magi2_base import _video_to_host
 
@@ -536,41 +424,3 @@ def test_pinned_video_to_host_matches_synchronous_transfer():
     actual = _video_to_host(x, pin_memory=True)
     assert actual.flags.c_contiguous
     assert (actual == expected).all()
-
-
-@hardware_test(res=_CUDA, num_cards=1)
-@torch.inference_mode()
-def test_u4_dense_fa4_preserves_packed_output_and_lse():
-    from vllm_omni.diffusion.models.magi2.layers.cuda import attention_ops as ops
-    from vllm_omni.diffusion.models.magi2.layers.cuda.base_query_shift import DenseU4, _supported
-
-    dev = torch.device("cuda", torch.accelerator.current_device_index())
-    n = 65543
-    if resolve_vllm_flash_attn_version() != 4 or ops._dense_fa4_kernel(dev.index) is None:
-        pytest.skip("Requires SM103 and vLLM FA4")
-    if ops._sm103_schedule(n, dev.index, kv_heads=2) is None:
-        pytest.skip("Requires the SM103 FA4 configuration interface")
-    gen = torch.Generator(device=dev).manual_seed(21)
-    q, k, v = [
-        torch.randint(-128, 128, (n, h, 128), device=dev, dtype=torch.int16, generator=gen).bfloat16().div_(64)
-        for h in (16, 2, 2)
-    ]
-    if not _supported(q, k):
-        pytest.skip("Requires the supported SM103 schedule")
-    ref = modeling_module._attention_block
-    policy = DenseU4()
-    for first in (True, False):
-        if not first:
-            q.neg_()
-        expected = ref(q, k, v)
-        actual = policy.run(ref, q, k, v)
-        for a, b, t in zip(actual, expected, (torch.int16, torch.int32), strict=True):
-            assert torch.equal(a.view(t), b.view(t))
-        assert policy.counts["verified"] == 1 and policy.counts["dense"] == int(not first)
-        assert policy.counts["qk_shifted"] == (1 if first else 2)
-    q[-1, -1, -1] = 512.0
-    expected = ref(q, k, v)
-    actual = policy.run(ref, q, k, v)
-    assert policy.counts["qk_rejected"] == 1
-    for a, b, t in zip(actual, expected, (torch.int16, torch.int32), strict=True):
-        assert torch.equal(a.view(t), b.view(t))
