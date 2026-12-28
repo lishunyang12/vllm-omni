@@ -1,14 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
+
 import base64
 import concurrent.futures
 import os
+from contextlib import ExitStack
 from typing import NamedTuple
 
 import requests
 from openai import OpenAI
 from vllm.assets.audio import AudioAsset
-from vllm.utils.argparse_utils import FlexibleArgumentParser
 
-SEED = 42
+from vllm_omni.utils.pcm_wave import open_streaming_wav
+from vllm_omni.utils.tracking_parser import TrackingArgumentParser
 
 
 class QueryResult(NamedTuple):
@@ -197,7 +201,14 @@ def _build_prompt_for_query_type(
         return query_func(custom_prompt=custom_prompt)
     if query_type == "use_audio_in_video":
         return query_func(video_path=video_path, custom_prompt=custom_prompt)
-    # use_mixed_modalities / use_multi_audios
+    if query_type == "use_mixed_modalities":
+        return query_func(
+            video_path=video_path,
+            image_path=image_path,
+            audio_path=audio_path,
+            custom_prompt=custom_prompt,
+        )
+    # use_multi_audios
     return query_func(custom_prompt=custom_prompt)
 
 
@@ -407,13 +418,21 @@ def run_multimodal_generation(args, client: OpenAI) -> None:
             audio_path=audio_path,
         )
         extra_body = {
-            # Optional, it has default settings in stage configs. you can override them here.
+            # Optional; defaults come from the resolved pipeline and deploy config.
         }
         if args.query_type == "use_audio_in_video":
             extra_body["mm_processor_kwargs"] = {"use_audio_in_video": True}
         if per_req_speaker and per_req_speaker.strip():
             extra_body["speaker"] = per_req_speaker.strip()
         request_payloads.append({"prompt": prompt, "extra_body": extra_body})
+
+    sampling_options: dict[str, int | float] = {}
+    seed = getattr(args, "seed", None)
+    temperature = getattr(args, "temperature", None)
+    if seed is not None:
+        sampling_options["seed"] = seed
+    if temperature is not None:
+        sampling_options["temperature"] = temperature
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=num_concurrent_requests) as executor:
         # Submit multiple completion requests concurrently
@@ -428,6 +447,7 @@ def run_multimodal_generation(args, client: OpenAI) -> None:
                 modalities=output_modalities,
                 extra_body=payload["extra_body"],
                 stream=args.stream,
+                **sampling_options,
             )
             for payload in request_payloads
         ]
@@ -442,6 +462,9 @@ def run_multimodal_generation(args, client: OpenAI) -> None:
         for chat_completion in chat_completions:
             request_id = getattr(chat_completion, "id", None)
             for choice in chat_completion.choices:
+                finish_reason = getattr(choice, "finish_reason", None)
+                if finish_reason is not None:
+                    print(f"Chat completion finish reason: {finish_reason}")
                 if choice.message.audio:
                     audio_data = base64.b64decode(choice.message.audio.data)
                     audio_file_path = make_audio_output_filename(request_id=request_id, index=count)
@@ -449,36 +472,44 @@ def run_multimodal_generation(args, client: OpenAI) -> None:
                         f.write(audio_data)
                     print(f"Audio saved to {audio_file_path}")
                     count += 1
-                elif choice.message.content:
+                # A choice can contain both audio and text.
+                if choice.message.content:
                     print("Chat completion output from text:", choice.message.content)
     else:
         printed_content = False
         for chat_completion in chat_completions:
-            for chunk in chat_completion:
-                for choice in chunk.choices:
-                    if hasattr(choice, "delta"):
-                        content = getattr(choice.delta, "content", None)
-                    else:
-                        content = None
+            # Each choice is one WAV stream: its first audio chunk contains
+            # the header and later chunks contain PCM for the same file.
+            audio_files = {}
+            with ExitStack() as audio_stack:
+                for chunk in chat_completion:
+                    for choice in chunk.choices:
+                        if hasattr(choice, "delta"):
+                            content = getattr(choice.delta, "content", None)
+                        else:
+                            content = None
 
-                    if getattr(chunk, "modality", None) == "audio" and content:
-                        audio_data = base64.b64decode(content)
-                        request_id = getattr(chunk, "id", None)
-                        audio_file_path = make_audio_output_filename(request_id=request_id, index=count)
-                        with open(audio_file_path, "wb") as f:
-                            f.write(audio_data)
-                        print(f"\nAudio saved to {audio_file_path}")
-                        count += 1
+                        if getattr(chunk, "modality", None) == "audio" and content:
+                            audio_data = base64.b64decode(content)
+                            if choice.index not in audio_files:
+                                request_id = getattr(chunk, "id", None)
+                                audio_file_path = make_audio_output_filename(request_id=request_id, index=count)
+                                audio_files[choice.index] = audio_stack.enter_context(
+                                    open_streaming_wav(audio_file_path)
+                                )
+                                print(f"\nAudio saved to {audio_file_path}")
+                                count += 1
+                            audio_files[choice.index].write(audio_data)
 
-                    elif getattr(chunk, "modality", None) == "text":
-                        if not printed_content:
-                            printed_content = True
-                            print("\ncontent:", end="", flush=True)
-                        print(content, end="", flush=True)
+                        elif getattr(chunk, "modality", None) == "text":
+                            if not printed_content:
+                                printed_content = True
+                                print("\ncontent:", end="", flush=True)
+                            print(content, end="", flush=True)
 
 
 def parse_args():
-    parser = FlexibleArgumentParser(description="Demo on using vLLM for offline inference with audio language models")
+    parser = TrackingArgumentParser(description="Demo on using vLLM for offline inference with audio language models")
     parser.add_argument(
         "--query-type",
         "-q",
@@ -532,6 +563,18 @@ def parse_args():
         "--stream",
         action="store_true",
         help="Stream the response.",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Optional sampling seed. Omitted by default so the server controls sampling behavior.",
+    )
+    parser.add_argument(
+        "--temperature",
+        type=float,
+        default=None,
+        help="Optional sampling temperature. Omitted by default so the server controls sampling behavior.",
     )
     parser.add_argument(
         "--num-concurrent-requests",

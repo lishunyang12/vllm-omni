@@ -1,33 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+# SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
 """Tests for GLM-Image Sequence Parallelism support."""
-
-from unittest.mock import MagicMock, patch
 
 import pytest
 
+from tests.helpers.mark import hardware_test
 from vllm_omni.diffusion.data import DiffusionParallelConfig
+
+pytestmark = [pytest.mark.core_model]
 
 
 @pytest.fixture(scope="function", autouse=True)
-def setup_sp_groups():
+def setup_sp_groups(mocker):
     """Set up SP and TP groups for each test function."""
-    with patch("vllm_omni.diffusion.distributed.parallel_state.get_sp_group") as mock_get_sp_group:
-        with patch("vllm.model_executor.layers.linear.get_tensor_model_parallel_world_size", return_value=1):
-            with patch("vllm.distributed.parallel_state.get_tp_group") as mock_get_tp_group:
-                mock_sp_group = MagicMock()
-                mock_sp_group.world_size = 4
-                mock_get_sp_group.return_value = mock_sp_group
+    mock_get_sp_group = mocker.patch("vllm_omni.diffusion.distributed.parallel_state.get_sp_group")
+    mocker.patch("vllm.model_executor.layers.linear.get_tensor_model_parallel_world_size", return_value=1)
+    mock_get_tp_group = mocker.patch("vllm.distributed.parallel_state.get_tp_group")
 
-                mock_tp_group = MagicMock()
-                mock_tp_group.world_size = 1
-                mock_get_tp_group.return_value = mock_tp_group
-                yield
+    mock_sp_group = mocker.MagicMock()
+    mock_sp_group.world_size = 4
+    mock_get_sp_group.return_value = mock_sp_group
 
-
-pytestmark = [pytest.mark.core_model, pytest.mark.cpu]
+    mock_tp_group = mocker.MagicMock()
+    mock_tp_group.world_size = 1
+    mock_get_tp_group.return_value = mock_tp_group
+    yield
 
 
+@pytest.mark.cpu
 def test_glm_image_sp_plan_defined():
     """Test that _sp_plan is properly defined on GlmImageTransformer2DModel."""
     from vllm_omni.diffusion.models.glm_image.glm_image_transformer import (
@@ -43,6 +43,7 @@ def test_glm_image_sp_plan_defined():
     assert "proj_out" in plan
 
 
+@pytest.mark.cpu
 def test_glm_image_sp_plan_valid():
     """Validate _sp_plan structure."""
     from vllm_omni.diffusion.distributed.sp_plan import validate_sp_plan
@@ -54,6 +55,7 @@ def test_glm_image_sp_plan_valid():
     validate_sp_plan(plan)
 
 
+@pytest.mark.cpu
 def test_glm_image_prepare_module_exists():
     """Test that GlmImagePrepare module exists."""
     from vllm_omni.diffusion.models.glm_image.glm_image_transformer import (
@@ -63,6 +65,7 @@ def test_glm_image_prepare_module_exists():
     assert GlmImagePrepare is not None
 
 
+@pytest.mark.cpu
 def test_glm_image_attention_accepts_parallel_config():
     """Test that GlmImageAttention accepts parallel_config parameter."""
     from vllm_omni.diffusion.models.glm_image.glm_image_transformer import (
@@ -87,6 +90,7 @@ def test_glm_image_attention_accepts_parallel_config():
     assert attn.parallel_config.sequence_parallel_size == 4
 
 
+@pytest.mark.cpu
 def test_glm_image_transformer_block_accepts_parallel_config():
     """Test that GlmImageTransformerBlock accepts parallel_config parameter."""
     from vllm_omni.diffusion.models.glm_image.glm_image_transformer import (
@@ -112,6 +116,7 @@ def test_glm_image_transformer_block_accepts_parallel_config():
     assert block.attn1.parallel_config.sequence_parallel_size == 4
 
 
+@pytest.mark.cpu
 def test_glm_image_has_sp_support():
     """Test that GLM-Image has SP support implemented."""
     from vllm_omni.diffusion.models.glm_image.glm_image_transformer import (
@@ -127,7 +132,7 @@ def test_glm_image_has_sp_support():
     # Actual SP testing requires multi-GPU setup
 
 
-@pytest.mark.cuda
+@hardware_test(res={"cuda": "L4", "xpu": "B60"}, num_cards=1)
 @pytest.mark.sp
 def test_glm_image_sp_inference():
     """Test SP inference (requires multi-GPU setup)."""

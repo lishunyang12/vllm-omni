@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+# SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
 """
 OpenAI-compatible protocol definitions for image generation.
 
@@ -7,12 +7,73 @@ This module provides Pydantic models that follow the OpenAI DALL-E API specifica
 for text-to-image generation, with vllm-omni specific extensions.
 """
 
+import base64
+import io
+import uuid
+import zipfile
+from collections.abc import AsyncIterator
 from enum import Enum
-from typing import Any
+from http import HTTPStatus
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from fastapi import HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from vllm_omni.entrypoints.openai.image_api_utils import validate_layered_layers
+
+# Bound int request fields to avoid overflow issues.
+_INT64_MIN = -(2**63)
+_INT64_MAX = 2**63 - 1
+
+_FILE_RESPONSE_CHUNK_SIZE = 64 * 1024
+
+_IMAGE_FILE_METADATA = {
+    "jpg": ("jpg", "image/jpeg"),
+    "jpeg": ("jpeg", "image/jpeg"),
+    "png": ("png", "image/png"),
+    "webp": ("webp", "image/webp"),
+}
+
+
+async def _iter_file_chunks(data: bytes | memoryview) -> AsyncIterator[memoryview]:
+    """Yield fixed-size chunks of an in-memory payload."""
+    view = memoryview(data)
+    for offset in range(0, len(view), _FILE_RESPONSE_CHUNK_SIZE):
+        yield view[offset : offset + _FILE_RESPONSE_CHUNK_SIZE]
+
+
+def stream_image_file_response(images: list[bytes | memoryview | None], output_format: str | None) -> StreamingResponse:
+    first_image = images[0] if images else None
+    if not first_image:
+        raise HTTPException(
+            status_code=HTTPStatus.INTERNAL_SERVER_ERROR.value,
+            detail="No image data available for file response.",
+        )
+    extension, media_type = _IMAGE_FILE_METADATA.get(
+        (output_format or "png").lower(),
+        _IMAGE_FILE_METADATA["png"],
+    )
+    if len(images) == 1:
+        payload = first_image
+        filename = f"image_{uuid.uuid4().hex[:8]}.{extension}"
+    else:
+        with io.BytesIO() as zip_buffer:
+            with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+                for idx, image in enumerate(images):
+                    if image:
+                        archive.writestr(f"image_{idx}.{extension}", image)
+            payload = zip_buffer.getvalue()
+        filename = f"images_{uuid.uuid4().hex[:8]}.zip"
+        media_type = "application/zip"
+    return StreamingResponse(
+        _iter_file_chunks(payload),
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Length": str(len(payload)),
+        },
+    )
 
 
 class ResponseFormat(str, Enum):
@@ -20,6 +81,7 @@ class ResponseFormat(str, Enum):
 
     B64_JSON = "b64_json"
     URL = "url"  # Not implemented in PoC
+    FILE = "file"  # file response
 
 
 class ImageGenerationRequest(BaseModel):
@@ -30,8 +92,15 @@ class ImageGenerationRequest(BaseModel):
     for advanced diffusion parameters.
     """
 
+    model_config = ConfigDict(extra="allow")
+
     # Required fields
     prompt: str = Field(..., description="Text description of the desired image(s)")
+    bot_task: str | None = Field(
+        None,
+        description="Task mode for the model (e.g., 'cot' enables chain-of-thought generation). "
+        "Only supported by specific diffusion models.",
+    )
 
     # OpenAI standard fields
     model: str | None = Field(
@@ -47,7 +116,7 @@ class ImageGenerationRequest(BaseModel):
     user: str | None = Field(default=None, description="User identifier for tracking")
     layers: int | None = Field(
         default=None,
-        description="Number of output layers for layered image models. Supported range: 3-10.",
+        description="Number of output layers for layered image models. Supported range: 2-10.",
     )
 
     @field_validator("size")
@@ -68,9 +137,9 @@ class ImageGenerationRequest(BaseModel):
     @field_validator("response_format")
     @classmethod
     def validate_response_format(cls, v):
-        """Validate response format - only b64_json is supported."""
-        if v is not None and v != ResponseFormat.B64_JSON:
-            raise ValueError(f"Only 'b64_json' response format is supported, got: {v}")
+        """Validate response format - only b64_json and file are supported."""
+        if v is not None and v not in (ResponseFormat.B64_JSON, ResponseFormat.FILE):
+            raise ValueError(f"Only 'b64_json' or 'file' response format is supported, got: {v}")
         return v
 
     @field_validator("layers")
@@ -117,7 +186,17 @@ class ImageGenerationRequest(BaseModel):
         le=20.0,
         description="True CFG scale (model-specific parameter, may be ignored if not supported)",
     )
-    seed: int | None = Field(default=None, description="Random seed for reproducibility")
+    flow_shift: float | None = Field(
+        default=None,
+        gt=0,
+        allow_inf_nan=False,
+        description="Scheduler flow_shift (sigma shift) for flow-matching diffusion models.",
+    )
+    extra_params: dict[str, Any] | None = Field(
+        default=None,
+        description="Optional model-specific parameters passed directly to the model's extra_args.",
+    )
+    seed: int | None = Field(default=None, ge=_INT64_MIN, le=_INT64_MAX, description="Random seed for reproducibility")
     generator_device: str | None = Field(
         default=None,
         description="Device for the seeded torch.Generator (e.g. 'cpu', 'cuda'). Defaults to the runner's device.",
@@ -125,10 +204,11 @@ class ImageGenerationRequest(BaseModel):
 
     # vllm-omni extension for per-request LoRA.
     # This mirrors the `extra_body.lora` convention in /v1/chat/completions.
-    lora: dict[str, Any] | None = Field(
+    lora: dict[str, Any] | list[dict[str, Any]] | None = Field(
         default=None,
         description=(
-            "Optional LoRA adapter for this request. Expected shape: "
+            "Optional LoRA adapter(s) for this request: a single object or a "
+            "list of objects to stack multiple adapters. Expected shape: "
             "{name/path/scale/int_id}. Field names are flexible "
             "(e.g. name|lora_name|adapter, path|lora_path|local_path, "
             "scale|lora_scale, int_id|lora_int_id)."
@@ -138,6 +218,27 @@ class ImageGenerationRequest(BaseModel):
     # VAE memory optimizations (set at model init, included for completeness)
     vae_use_slicing: bool | None = Field(default=False, description="Enable VAE slicing")
     vae_use_tiling: bool | None = Field(default=False, description="Enable VAE tiling")
+
+    # Output format for generated images
+    output_format: str | None = Field(
+        default=None,
+        description="Output image format: 'png', 'jpeg', or 'webp'. Defaults to 'png'.",
+    )
+    output_compression: int = Field(
+        default=100,
+        ge=0,
+        le=100,
+        description=(
+            "Compression level 0-100. For 'jpeg'/'webp' this is the encoder "
+            "quality. For 'png' 100 keeps the fastest, least-compressed "
+            "encode and lower values trade encode time for smaller payloads "
+            "(100 -> compress_level 0, 1 -> compress_level 9)."
+        ),
+    )
+    return_stage_metrics: bool | None = Field(
+        default=None,
+        description="Return stage metrics for benchmark clients.",
+    )
 
 
 class ImageData(BaseModel):
@@ -157,5 +258,92 @@ class ImageGenerationResponse(BaseModel):
 
     created: int = Field(..., description="Unix timestamp of when the generation completed")
     data: list[ImageData] = Field(..., description="Array of generated images")
-    output_format: str = Field(None, description="The output format of the image generation")
+    output_format: str | None = Field(None, description="The output format of the image generation")
     size: str = Field(None, description="The size of the image generated")
+    cot_output: str | None = Field(
+        None,
+        description="Chain-of-thought text output from the AR stage. "
+        "Only present for image editing (IT2I) with CoT-enabled models.",
+    )
+    metrics: dict[str, Any] | None = Field(
+        default=None,
+        description="Per-request generation metrics.",
+    )
+
+    def stream_response(self) -> StreamingResponse:
+        return stream_image_file_response(
+            [base64.b64decode(item.b64_json) if item.b64_json else None for item in self.data],
+            self.output_format,
+        )
+
+
+class ImageEditARDeltaChunk(BaseModel):
+    """Streaming chunk carrying a text delta from the image-edit AR stage."""
+
+    object: Literal["image.edit.chunk"] = "image.edit.chunk"
+    type: Literal["ar_delta"] = "ar_delta"
+    delta: str = Field(..., description="Text delta generated by the AR stage")
+    index: int = Field(default=0, description="Completion index for the AR stage output")
+    created: int = Field(..., description="Unix timestamp of when the stream was created")
+    model: str = Field(..., description="Model used for the image edit request")
+    metrics: dict[str, Any] | None = Field(
+        default=None,
+        description="Optional vLLM-Omni per-stage metrics snapshot for benchmark clients.",
+    )
+
+
+class ImageEditImageChunk(BaseModel):
+    """Streaming chunk carrying the final image-edit result."""
+
+    object: Literal["image.edit.chunk"] = "image.edit.chunk"
+    type: Literal["image"] = "image"
+    data: list[ImageData] = Field(..., description="Array of generated images")
+    output_format: str = Field(..., description="The output format of the image generation")
+    size: str = Field(..., description="The generated image size")
+    created: int = Field(..., description="Unix timestamp of when the stream was created")
+    model: str = Field(..., description="Model used for the image edit request")
+    metrics: dict[str, Any] | None = Field(
+        default=None,
+        description="Optional vLLM-Omni per-stage metrics snapshot for benchmark clients.",
+    )
+
+
+class ImageEditStreamError(BaseModel):
+    """Streaming error chunk emitted before the terminal [DONE] event."""
+
+    object: Literal["error"] = "error"
+    created: int = Field(..., description="Unix timestamp of when the stream was created")
+    model: str = Field(..., description="Model used for the image edit request")
+    error: dict[str, Any] = Field(..., description="OpenAI-compatible streaming error payload")
+
+
+ImageEditStreamResponse = ImageEditARDeltaChunk | ImageEditImageChunk | ImageEditStreamError
+
+
+class SegmentationMaskFormat(str, Enum):
+    """Encoding of each instance mask in an image segmentation response."""
+
+    PNG = "png"  # base64 single-channel PNG, 255 inside the instance
+    RLE = "rle"  # COCO uncompressed RLE: column-major run lengths starting with background
+
+
+class SegmentationRLE(BaseModel):
+    size: list[int] = Field(..., description="[height, width] of the mask")
+    counts: list[int] = Field(..., description="Alternating background/foreground run lengths, column-major")
+
+
+class ImageSegmentationInstance(BaseModel):
+    score: float = Field(..., description="Instance confidence in [0, 1]")
+    box: list[float] = Field(..., description="[x0, y0, x1, y1] in input-image pixels")
+    mask: str | SegmentationRLE = Field(..., description="Base64 PNG or COCO RLE, per mask_format")
+
+
+class ImageSegmentationResponse(BaseModel):
+    """Instances of the prompted concept in one image, ordered by descending score."""
+
+    created: int = Field(..., description="Unix timestamp of when segmentation completed")
+    model: str | None = Field(None, description="Served model name")
+    width: int = Field(..., description="Input image width in pixels")
+    height: int = Field(..., description="Input image height in pixels")
+    mask_format: SegmentationMaskFormat
+    data: list[ImageSegmentationInstance]

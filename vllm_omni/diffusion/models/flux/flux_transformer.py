@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+# SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from cache_dit import ForwardPattern
 from diffusers.models.embeddings import (
     CombinedTimestepGuidanceTextProjEmbeddings,
     CombinedTimestepTextProjEmbeddings,
@@ -19,15 +20,17 @@ from vllm.model_executor.layers.layernorm import RMSNorm
 from vllm.model_executor.layers.linear import (
     ColumnParallelLinear,
     QKVParallelLinear,
-    ReplicatedLinear,
     RowParallelLinear,
 )
 from vllm.model_executor.model_loader.weight_utils import default_weight_loader
 
 from vllm_omni.diffusion.attention.backends.abstract import AttentionMetadata
+from vllm_omni.diffusion.cache.cachedit import CacheDiTAdapterConfig
+from vllm_omni.quantization.component_config import safe_quant_config
 
 if TYPE_CHECKING:
     from vllm.model_executor.layers.quantization.base_config import QuantizationConfig
+
 
 from vllm_omni.diffusion.attention.layer import Attention
 from vllm_omni.diffusion.data import OmniDiffusionConfig
@@ -36,6 +39,7 @@ from vllm_omni.diffusion.layers.adalayernorm import (
     AdaLayerNormZero,
     AdaLayerNormZeroSingle,
 )
+from vllm_omni.diffusion.layers.linear import MergedRowParallelLinear, merged_row_parallel_supported
 from vllm_omni.diffusion.layers.rope import RotaryEmbedding, apply_rope_to_qk
 
 logger = init_logger(__name__)
@@ -126,6 +130,7 @@ class FluxAttention(torch.nn.Module):
         out_dim: int = None,
         context_pre_only: bool | None = None,
         pre_only: bool = False,
+        gather_output: bool = True,
         quant_config: "QuantizationConfig | None" = None,
         prefix: str = "",
     ):
@@ -139,6 +144,9 @@ class FluxAttention(torch.nn.Module):
         self.out_dim = out_dim if out_dim is not None else query_dim
         self.context_pre_only = context_pre_only
         self.pre_only = pre_only
+        # pre_only only: False keeps the output TP-sharded on the head dimension for a
+        # caller that projects it with a row-parallel layer.
+        self.gather_output = gather_output
         self.heads = out_dim // dim_head if out_dim is not None else heads
         self.added_kv_proj_dim = added_kv_proj_dim
         self.added_proj_bias = added_proj_bias
@@ -272,7 +280,7 @@ class FluxAttention(torch.nn.Module):
 
             return hidden_states, encoder_hidden_states
         else:
-            if get_tensor_model_parallel_world_size() > 1:
+            if self.gather_output and get_tensor_model_parallel_world_size() > 1:
                 hidden_states = tensor_model_parallel_all_gather(hidden_states, dim=-1)
             return hidden_states
 
@@ -381,25 +389,36 @@ class FluxSingleTransformerBlock(nn.Module):
         super().__init__()
         self.mlp_hidden_dim = int(dim * mlp_ratio)
 
-        # Modulation linear kept full precision; shift/scale/gate outputs
-        # are multiplied into the residual stream every block (see #2728).
-        self.norm = AdaLayerNormZeroSingle(dim, quant_config=None, prefix=f"{prefix}.norm")
-        self.proj_mlp = ReplicatedLinear(
+        self.norm = AdaLayerNormZeroSingle(dim, quant_config=safe_quant_config(quant_config), prefix=f"{prefix}.norm")
+        # Under TP, attention and MLP stay sharded on their feature dims and proj_out
+        # contracts both with one GEMM + all-reduce. Quant methods the merged loader
+        # does not support, and TP sizes that do not divide the heads or the MLP width,
+        # keep both projections replicated (attention is gathered).
+        shard_proj = merged_row_parallel_supported(
+            quant_config,
+            f"{prefix}.proj_out",
+            num_heads=num_attention_heads,
+            input_sizes=[dim, self.mlp_hidden_dim],
+        )
+        self.proj_mlp = ColumnParallelLinear(
             dim,
             self.mlp_hidden_dim,
             bias=True,
+            gather_output=False,
             return_bias=False,
             quant_config=quant_config,
             prefix=f"{prefix}.proj_mlp",
+            disable_tp=not shard_proj,
         )
         self.act_mlp = nn.GELU(approximate="tanh")
-        self.proj_out = ReplicatedLinear(
-            dim + self.mlp_hidden_dim,
+        self.proj_out = MergedRowParallelLinear(
+            [dim, self.mlp_hidden_dim],
             dim,
             bias=True,
             return_bias=False,
             quant_config=quant_config,
             prefix=f"{prefix}.proj_out",
+            disable_tp=not shard_proj,
         )
 
         self.attn = FluxAttention(
@@ -410,6 +429,7 @@ class FluxSingleTransformerBlock(nn.Module):
             bias=True,
             eps=1e-6,
             pre_only=True,
+            gather_output=not shard_proj,
             quant_config=quant_config,
             prefix=f"{prefix}.attn",
         )
@@ -508,10 +528,17 @@ class FluxTransformer2DModel(nn.Module):
             The dimensions to use for the rotary positional embeddings.
     """
 
+    _cache_dit_adapter_config = CacheDiTAdapterConfig(
+        block_forward_patterns={
+            "transformer_blocks": ForwardPattern.Pattern_1,
+            "single_transformer_blocks": ForwardPattern.Pattern_1,
+        }
+    )
+
     # the small and frequently-repeated block(s) of a model
     # -- typically a transformer layer
     # used for torch compile optimizations
-    _repeated_blocks = ["FluxTransformerBlock"]
+    _repeated_blocks = ["FluxTransformerBlock", "FluxSingleTransformerBlock"]
     _layerwise_offload_blocks_attrs = ["transformer_blocks", "single_transformer_blocks"]
 
     @staticmethod
@@ -526,10 +553,10 @@ class FluxTransformer2DModel(nn.Module):
 
     def __init__(
         self,
-        od_config: OmniDiffusionConfig = None,
+        od_config: OmniDiffusionConfig | None = None,
         patch_size: int = 1,
         in_channels: int = 64,
-        out_channels: int = None,
+        out_channels: int | None = None,
         num_layers: int = 19,
         num_single_layers: int = 38,
         attention_head_dim: int = 128,
@@ -565,16 +592,13 @@ class FluxTransformer2DModel(nn.Module):
         self.context_embedder = nn.Linear(joint_attention_dim, self.inner_dim)
         self.x_embedder = nn.Linear(in_channels, self.inner_dim)
 
-        # Dual-stream blocks kept full precision — FP8 on their joint
-        # attention path causes noise on FLUX (#2728). Single-stream
-        # blocks (38 vs 19) still get FP8 for memory savings.
         self.transformer_blocks = nn.ModuleList(
             [
                 FluxTransformerBlock(
                     dim=self.inner_dim,
                     num_attention_heads=num_attention_heads,
                     attention_head_dim=attention_head_dim,
-                    quant_config=None,
+                    quant_config=safe_quant_config(quant_config),
                     prefix=f"transformer_blocks.{i}",
                 )
                 for i in range(num_layers)
@@ -594,13 +618,12 @@ class FluxTransformer2DModel(nn.Module):
             ]
         )
 
-        # Final modulation feeds proj_out; keep full precision (see #2728).
         self.norm_out = AdaLayerNormContinuous(
             self.inner_dim,
             self.inner_dim,
             elementwise_affine=False,
             eps=1e-6,
-            quant_config=None,
+            quant_config=safe_quant_config(quant_config),
             prefix="norm_out",
         )
         self.proj_out = nn.Linear(self.inner_dim, patch_size * patch_size * self.out_channels, bias=True)

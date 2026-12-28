@@ -1,21 +1,43 @@
 <!-- markdownlint-disable -->
-PLEASE FILL IN THE PR DESCRIPTION HERE ENSURING ALL CHECKLIST ITEMS (AT THE BOTTOM) HAVE BEEN CONSIDERED.
 
 ## Purpose
 
-## Test Plan
+<!-- 2-4 sentences: what changes in user-visible behavior, before vs after.
+Link the affected module/feature contract and user guide/example, or say why unchanged. -->
 
-## Test Result
+## Design
 
----
+<!-- High-level design: a few bullets or a small diagram naming the moving parts
+and any contract changed. File inventories, alternatives and trade-offs belong in Details for agents. -->
+
+## End-to-end evidence
+
+<!-- Omit this section for documentation-only changes that do not introduce or
+change a user-facing behavior claim. New or changed performance and hardware
+support claims still need evidence, including in recipes. Put lint and other
+validation checks under Details for agents; they are not end-to-end evidence.
+
+New model:
+- Batch 1: <command> -> <result>
+- Batch > 1 / parallelism / concurrency: <topology and command> -> <result>
+- Accuracy check: <command or artifact link>; metric <name> = <value>; tolerance <...>
+
+Bug fix: reproducer command that fails on base, root cause, fix.
+Performance: before/after metric, hardware, commands.
+General: command or workflow exercising the affected behavior and its result. -->
+
 <details>
-<summary> Essential Elements of an Effective PR Description Checklist </summary>
+<summary>Details for agents</summary>
 
-- [ ] The purpose of the PR, such as "Fix some issue (link existing issues this PR will resolve)".
-- [ ] The test plan. Please provide the test scripts & test commands. Please state the reasons if your codes don't require additional test scripts. For test file guidelines, please check the [test style doc](https://docs.vllm.ai/projects/vllm-omni/en/latest/contributing/ci/tests_style/)
-- [ ] The test results. Please paste the results comparison before and after, or the e2e results.
-- [ ] (Optional) The necessary documentation update, such as updating `supported_models.md` and `examples` for a new model. **Please run `mkdocs serve` to sync the documentation editions to `./docs`.**
-- [ ] (Optional) Release notes update. If your change is user-facing, please update the release notes draft.
+- **Environment:** vLLM <version>, vLLM-Omni base <sha> / head <sha>, torch <version>, CUDA <version>, GPU <model x count>, peak memory.
+- **Validation:** exact commands, pytest summaries, warmup and measured rounds; checks not run and why.
+- **AI assistance:** <tools and role>. Independent pre-review: <score>/100 at base <sha>..head <sha>; findings resolved; material validation gaps.
+- **Deferred / follow-ups:** linked issue or PR.
+
 </details>
 
-**BEFORE SUBMITTING, PLEASE READ <https://github.com/vllm-project/vllm-omni/blob/main/CONTRIBUTING.md>** (anything written below this line will be removed by GitHub Actions)
+**BEFORE SUBMITTING** Read [CONTRIBUTING.md](https://github.com/vllm-project/vllm-omni/blob/main/CONTRIBUTING.md) and run the [precheck-pr skill](https://github.com/vllm-project/vllm-omni/blob/main/.claude/skills/precheck-pr/SKILL.md) with a coding agent. If a coding agent wrote or modified submitted code, tests, or documentation, include the independent pre-review score, reviewed base and head, and material validation gaps.
+
+> [!NOTE]
+> To avoid agent spam, vLLM-Omni limits contributors without write access to **5 open PRs**. If this blocks well-intentioned critical work, please contact a committer to request bypass list access.
+(anything written below this line will be removed by GitHub Actions)

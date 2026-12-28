@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+# SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
 """
 OmniVoice Decoder (Stage 1) - Audio token to waveform conversion.
 
@@ -23,49 +23,10 @@ import torch
 import torch.nn as nn
 from vllm.logger import init_logger
 
-from vllm_omni.model_executor.models.omnivoice.config import OmniVoiceConfig
+from vllm_omni.model_executor.models.higgs_audio_v2.higgs_audio_decoder import HiggsAudioRVQ
+from vllm_omni.transformers_utils.configs.omnivoice import OmniVoiceConfig
 
 logger = init_logger(__name__)
-
-
-class HiggsAudioVQLayer(nn.Module):
-    """Single VQ layer: codebook lookup + project_out."""
-
-    def __init__(self, codebook_size: int = 1024, codebook_dim: int = 64, hidden_size: int = 1024):
-        super().__init__()
-        self.codebook = nn.Embedding(codebook_size, codebook_dim)
-        self.project_out = nn.Linear(codebook_dim, hidden_size)
-
-    def decode(self, indices: torch.Tensor) -> torch.Tensor:
-        """indices: [B, T] → [B, hidden_size, T]"""
-        quantized = self.codebook(indices)  # [B, T, codebook_dim]
-        quantized = self.project_out(quantized)  # [B, T, hidden_size]
-        return quantized.permute(0, 2, 1)  # [B, hidden_size, T]
-
-
-class HiggsAudioRVQ(nn.Module):
-    """Residual Vector Quantizer with 8 codebook layers."""
-
-    def __init__(
-        self, num_quantizers: int = 8, codebook_size: int = 1024, codebook_dim: int = 64, hidden_size: int = 1024
-    ):
-        super().__init__()
-        self.quantizers = nn.ModuleList(
-            [HiggsAudioVQLayer(codebook_size, codebook_dim, hidden_size) for _ in range(num_quantizers)]
-        )
-
-    def decode(self, codes: torch.Tensor) -> torch.Tensor:
-        """codes: [num_quantizers, B, T] → [B, hidden_size, T]"""
-        result = torch.zeros(
-            codes.shape[1],
-            self.quantizers[0].project_out.out_features,
-            codes.shape[2],
-            device=codes.device,
-            dtype=torch.float32,
-        )
-        for i, quantizer in enumerate(self.quantizers):
-            result = result + quantizer.decode(codes[i])
-        return result
 
 
 class OmniVoiceDecoder(nn.Module):
@@ -108,7 +69,10 @@ class OmniVoiceDecoder(nn.Module):
         quantized = self.quantizer.decode(codes)
 
         # Project: [B, 1024, T] → fc2 → [B, 256, T]
-        quantized = self.fc2(quantized.transpose(1, 2)).transpose(1, 2)
+        # Cast to fc2 weight dtype (may be fp16 when checkpoint stores weights as fp16),
+        # then upcast back to float32 — acoustic decoder ConvTranspose1d upsampling
+        # produces intermediate values that exceed the fp16 range (~65504), causing NaN.
+        quantized = self.fc2(quantized.transpose(1, 2).to(self.fc2.weight.dtype)).transpose(1, 2).float()
 
         # Acoustic decoder: [B, 256, T] → [B, 1, T*960]
         audio = self.acoustic_decoder(quantized)
@@ -191,6 +155,11 @@ class OmniVoiceDecoder(nn.Module):
             if higgs_name in state_dict:
                 param.data.copy_(state_dict[higgs_name])
                 loaded += 1
+
+        # Checkpoint weights may be fp16; force float32 so ConvTranspose1d
+        # upsampling doesn't overflow (fp16 max ~65504 is too small for
+        # intermediate activations in the DAC upsampling chain).
+        self.acoustic_decoder.float()
 
         # Apply HiggsAudioV2 output padding adjustment
         self._adjust_output_padding(self.acoustic_decoder)

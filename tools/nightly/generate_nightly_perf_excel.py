@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
+
 """
 Generate a nightly Excel performance report from JSON results.
 
@@ -21,6 +24,10 @@ from openpyxl.utils import get_column_letter
 LOGGER = logging.getLogger(__name__)
 
 GREY_BLOCK_FILL = PatternFill(start_color="D3D3D3", fill_type="solid")
+LEGACY_BACKEND_ENDPOINT_ALIASES = {
+    "vllm-omni": "/v1/chat/completions",
+    "openai": "/v1/images/generations",
+}
 
 # Diffusion sheet columns (Qwen-Image diffusion benchmark).
 # Per-stage latency metrics. Unpack from stage_durations_mean/p50/p99 dicts
@@ -60,7 +67,7 @@ DIFFUSION_SUMMARY_COLUMNS: tuple[str, ...] = (
     "date",
     "test_name",
     "model",
-    "backend",
+    "endpoint",
     "dataset",
     "task",
     "completed_requests",
@@ -133,6 +140,7 @@ def _omni_group_key(record: dict[str, Any]) -> tuple[Any, ...]:
     return (
         record.get("model_id") or "",
         record.get("test_name") or "",
+        record.get("name") or "",
         record.get("dataset_name") or "",
         record.get("max_concurrency") if record.get("max_concurrency") is not None else 0,
         record.get("num_prompts") if record.get("num_prompts") is not None else 0,
@@ -141,6 +149,20 @@ def _omni_group_key(record: dict[str, Any]) -> tuple[Any, ...]:
 
 def _diffusion_group_key(record: dict[str, Any]) -> tuple[Any, ...]:
     return (record.get("test_name") or "",)
+
+
+def normalize_endpoint(value: str) -> str:
+    """Normalize legacy backend aliases and endpoint paths for report rows."""
+    endpoint = str(value).strip()
+    if not endpoint:
+        raise ValueError("endpoint must not be empty.")
+    endpoint = LEGACY_BACKEND_ENDPOINT_ALIASES.get(
+        endpoint,
+        LEGACY_BACKEND_ENDPOINT_ALIASES.get(endpoint.lstrip("/"), endpoint),
+    )
+    if not endpoint.startswith("/"):
+        endpoint = f"/{endpoint}"
+    return endpoint
 
 
 def _load_summary_columns(script_dir: str) -> list[str]:
@@ -153,6 +175,7 @@ def _load_summary_columns(script_dir: str) -> list[str]:
         "model_id",
         "tokenizer_id",
         "test_name",
+        "name",
         "dataset_name",
         "num_prompts",
         "request_rate",
@@ -200,7 +223,7 @@ def _load_summary_columns(script_dir: str) -> list[str]:
 
 def _ensure_omni_summary_columns(summary_columns: list[str]) -> list[str]:
     """Ensure omni summary contains required columns, even when a custom columns file exists."""
-    required = ("test_name", "dataset_name", "source_file")
+    required = ("test_name", "name", "dataset_name", "source_file")
     existing = set(summary_columns)
     if all(c in existing for c in required):
         return summary_columns
@@ -214,8 +237,18 @@ def _ensure_omni_summary_columns(summary_columns: list[str]) -> list[str]:
         else:
             out.append("test_name")
     existing = set(out)
-    if "dataset_name" not in existing:
+    if "name" not in existing:
         if "test_name" in out:
+            idx = out.index("test_name") + 1
+            out.insert(idx, "name")
+        else:
+            out.append("name")
+    existing = set(out)
+    if "dataset_name" not in existing:
+        if "name" in out:
+            idx = out.index("name") + 1
+            out.insert(idx, "dataset_name")
+        elif "test_name" in out:
             idx = out.index("test_name") + 1
             out.insert(idx, "dataset_name")
         else:
@@ -528,6 +561,12 @@ def _process_diffusion_record(record: dict[str, Any]) -> dict[str, Any]:
     """Normalize a diffusion record by merging `result` and flattening stage metrics."""
     flat = record.copy()
     flat.update(flat.pop("result", {}))
+    if flat.get("endpoint"):
+        flat["endpoint"] = normalize_endpoint(flat["endpoint"])
+    elif flat.get("backend"):
+        flat["endpoint"] = normalize_endpoint(flat["backend"])
+    flat.pop("backend", None)
+    flat.pop("API Backend", None)
     flat = _flatten_stage_durations(flat)
     flat.pop("benchmark_params", None)
     flat.pop("server_params", None)
@@ -546,6 +585,7 @@ def _apply_build_metadata_to_latest_only(
     whose date starts with the same YYYYMMDD as the lexicographic max date receive
     build metadata; older calendar days get None.
     When max date is shorter than 8 chars, falls back to exact match.
+    Branch stays in the source JSON and is not written into this workbook.
     """
     if not records:
         return
@@ -562,6 +602,7 @@ def _apply_build_metadata_to_latest_only(
         else:
             in_latest_day = False
 
+        r.pop("branch", None)
         if in_latest_day:
             r["commit_sha"] = commit_sha
             r["build_id"] = build_id
@@ -665,6 +706,21 @@ def _to_float_if_numeric(value: Any) -> Any:
     return value
 
 
+def _to_excel_compatible(value: Any) -> Any:
+    """Convert non-scalar objects to JSON string for openpyxl cell values."""
+    if isinstance(value, (dict, list, tuple)):
+        try:
+            return json.dumps(value, ensure_ascii=False, sort_keys=True)
+        except (TypeError, ValueError):
+            return str(value)
+    if isinstance(value, set):
+        try:
+            return json.dumps(sorted(value), ensure_ascii=False)
+        except (TypeError, ValueError):
+            return str(value)
+    return value
+
+
 def _write_sheet(
     ws,
     columns: Sequence[str],
@@ -680,6 +736,7 @@ def _write_sheet(
             v = record.get(col)
             if col in numeric_set:
                 v = _to_float_if_numeric(v)
+            v = _to_excel_compatible(v)
             row_values.append(v)
         ws.append(row_values)
 
@@ -736,6 +793,7 @@ _OMNI_SUMMARY_WIDTHS = {
 _DIFFUSION_SUMMARY_WIDTHS = {
     "test_name": 30,
     "model": 15,
+    "endpoint": 24,
 }
 
 
@@ -757,7 +815,7 @@ def generate_excel_report(
 ) -> None:
     """Main logic: load JSON records and generate an Excel report with multiple sheets."""
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    omni_summary_columns = _ensure_omni_summary_columns(_load_summary_columns(script_dir))
+    omni_summary_columns = [c for c in _ensure_omni_summary_columns(_load_summary_columns(script_dir)) if c != "branch"]
 
     omni_records = _collect_omni_records(input_dir)
     diffusion_records = _collect_diffusion_records(diffusion_input_dir)

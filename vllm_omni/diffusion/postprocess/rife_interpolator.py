@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+# SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
 """
 RIFE 4.22.lite frame interpolation for vLLM-Omni video generation.
 
@@ -125,23 +125,18 @@ class IFBlock(nn.Module):
         flow: torch.Tensor | None = None,
         scale: float = 1.0,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        x = F.interpolate(x, scale_factor=1.0 / scale, mode="bilinear", align_corners=False)
+        output_size = x.shape[-2:]
+        scaled_size = tuple(max(1, int(dim / scale)) for dim in output_size)
+        x = F.interpolate(x, size=scaled_size, mode="bilinear", align_corners=False)
         if flow is not None:
-            flow = (
-                F.interpolate(
-                    flow,
-                    scale_factor=1.0 / scale,
-                    mode="bilinear",
-                    align_corners=False,
-                )
-                * 1.0
-                / scale
-            )
+            flow = F.interpolate(flow, size=scaled_size, mode="bilinear", align_corners=False) / scale
             x = torch.cat((x, flow), 1)
         feat = self.conv0(x)
         feat = self.convblock(feat)
-        tmp = self.lastconv(feat)
-        tmp = F.interpolate(tmp, scale_factor=scale, mode="bilinear", align_corners=False)
+        # The two stride-2 convolutions round the decoded size up to a multiple
+        # of four. Crop the excess before resizing to keep the flow grid aligned.
+        tmp = self.lastconv(feat)[..., : scaled_size[0], : scaled_size[1]]
+        tmp = F.interpolate(tmp, size=output_size, mode="bilinear", align_corners=False)
         flow = tmp[:, :4] * scale
         mask = tmp[:, 4:5]
         feat = tmp[:, 5:]
@@ -184,7 +179,7 @@ class IFNet(nn.Module):
     def forward(
         self,
         x: torch.Tensor,
-        timestep: float = 0.5,
+        timestep: float | torch.Tensor = 0.5,
         scale_list: list[float] | None = None,
     ) -> tuple[list[torch.Tensor], torch.Tensor, list[tuple[torch.Tensor, torch.Tensor] | torch.Tensor]]:
         if scale_list is None:
@@ -194,7 +189,7 @@ class IFNet(nn.Module):
         img0 = x[:, :channel]
         img1 = x[:, channel:]
 
-        if not torch.is_tensor(timestep):
+        if not isinstance(timestep, torch.Tensor):
             timestep = (x[:, :1].clone() * 0 + 1) * timestep
         else:
             timestep = timestep.repeat(1, 1, img0.shape[2], img0.shape[3])
@@ -412,9 +407,12 @@ class FrameInterpolator:
             return restore_layout(video), 1
 
         video, restore_range = _normalize_video_tensor_range(video)
-        # Prefer the decoded video's current device so CPU-offloaded requests do
-        # not move the tensor back to GPU just for interpolation.
-        model = self._ensure_model_loaded(preferred_device=video.device)
+        # A CPU tensor may be transport/offload state rather than an execution
+        # choice, so only trust it when it is already on an accelerator.
+        preferred_device = video.device
+        if preferred_device.type == "cpu":
+            preferred_device = _select_torch_device()
+        model = self._ensure_model_loaded(preferred_device=preferred_device)
         video = video.to(model.device())
         intermediates_per_pair = 2**exp // 2
 

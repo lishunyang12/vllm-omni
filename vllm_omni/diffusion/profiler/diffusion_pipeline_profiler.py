@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
+
 import functools
 import re
 import time
@@ -12,26 +15,33 @@ from vllm_omni.platforms import current_omni_platform
 logger = init_logger(__name__)
 
 
+def _sync_if_useful() -> None:
+    # Level Zero rejects a host synchronize inside a graph capture with
+    # UR_RESULT_ERROR_UNSUPPORTED_FEATURE. Skipping it there costs nothing:
+    # capture records kernels without running them.
+    if current_omni_platform.is_available() and not current_omni_platform.is_graph_capturing():
+        current_omni_platform.synchronize()
+
+
 def profiler(name: str, func: Callable, instance: Any) -> Callable:
     """Timing a function execution."""
+    metric_name = f"{name.rsplit('.', 1)[0]}.diffuse" if name.endswith(".denoise_step") else name
 
     @functools.wraps(func)
     def wrapper(*args, **kwargs) -> Any:
         if name == f"{instance.__class__.__name__}.forward":
             instance.clear_profiler_records()
-        if current_omni_platform.is_available():
-            current_omni_platform.synchronize()
+        _sync_if_useful()
         start_time = time.perf_counter()
         try:
             return func(*args, **kwargs)
         finally:
-            if current_omni_platform.is_available():
-                current_omni_platform.synchronize()
+            _sync_if_useful()
             duration = time.perf_counter() - start_time
-            logger.info(f"[DiffusionPipelineProfiler] {name} took {duration:.6f}s")
+            logger.info(f"[DiffusionPipelineProfiler] {metric_name} took {duration:.6f}s")
             # record the profiling data: duration of stages
             with instance._profiler_lock:
-                instance._stage_durations[name] = instance._stage_durations.get(name, 0.0) + duration
+                instance._stage_durations[metric_name] = instance._stage_durations.get(metric_name, 0.0) + duration
 
     return wrapper
 
@@ -81,7 +91,9 @@ class DiffusionPipelineProfilerMixin:
     _PROFILER_TARGETS = ["vae.encode", "vae.decode", "diffuse", "text_encoder.forward", "tokenizer.forward"]
 
     def setup_diffusion_pipeline_profiler(
-        self, profiler_targets: list[str] | None = None, enable_diffusion_pipeline_profiler: bool = False
+        self,
+        profiler_targets: list[str] | None = None,
+        enable_diffusion_pipeline_profiler: bool = False,
     ) -> None:
         self.enable_diffusion_pipeline_profiler = enable_diffusion_pipeline_profiler
         if not enable_diffusion_pipeline_profiler:
@@ -91,7 +103,11 @@ class DiffusionPipelineProfilerMixin:
         self._stage_durations: dict[str, float] = {}
         targets = profiler_targets if profiler_targets is not None else self._PROFILER_TARGETS
         if not targets:
-            return
+            targets = []
+        else:
+            targets = list(targets)
+        if not profiler_targets and hasattr(self, "denoise_step"):
+            targets.append("denoise_step")
 
         targets = ["forward"] + [
             t for t in targets if t != "forward"

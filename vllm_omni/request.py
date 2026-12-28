@@ -1,14 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
+
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
 import torch
+from vllm.multimodal.inputs import MultiModalFeatureSpec
+from vllm.sampling_params import SamplingParams
 from vllm.v1.request import Request
 
 if TYPE_CHECKING:
     from vllm.v1.core.kv_cache_utils import BlockHash
 
-from vllm_omni.engine import AdditionalInformationPayload, OmniEngineCoreRequest, PromptEmbedsPayload
+from vllm_omni.engine import (
+    AdditionalInformationPayload,
+    OmniEngineCoreRequest,
+    PayloadSenderInfo,
+    PromptEmbedsPayload,
+)
 
 
 class OmniRequest(Request):
@@ -27,15 +38,23 @@ class OmniRequest(Request):
 
     def __init__(
         self,
+        *args,
         prompt_embeds: PromptEmbedsPayload | torch.Tensor | None = None,
         # Optional external request ID for tracking
         external_req_id: str | None = None,
         additional_information: AdditionalInformationPayload | None = None,
-        *args,
+        model_intermediate_buffer: dict | None = None,
+        payload_sender_info: PayloadSenderInfo | None = None,
+        return_hidden_states: bool = False,
         **kwargs,
     ):
-        prompt_embeds_tensor = self._maybe_decode_prompt_embeds(prompt_embeds)
-        super().__init__(prompt_embeds=prompt_embeds_tensor, *args, **kwargs)
+        if prompt_embeds is not None:
+            kwargs["prompt_embeds"] = self._maybe_decode_prompt_embeds(prompt_embeds)
+        super().__init__(*args, **kwargs)
+        # vLLM 0.27 owns this counter; accelerator images still based on 0.26
+        # do not. Keep the Omni scheduler's stale-output drain compatible with
+        # both request layouts until those images move to 0.27.
+        self.num_stale_output_tokens = int(getattr(self, "num_stale_output_tokens", 0) or 0)
         # Preserve serialized prompt embeddings payload (optional)
         self.prompt_embeds_payload: PromptEmbedsPayload | None = (
             prompt_embeds if isinstance(prompt_embeds, PromptEmbedsPayload) else None
@@ -44,6 +63,15 @@ class OmniRequest(Request):
         self.external_req_id: str | None = external_req_id
         # Serialized additional information payload (optional)
         self.additional_information: AdditionalInformationPayload | None = additional_information
+        # Runner-owned runtime payload.
+        self.model_intermediate_buffer: dict | None = model_intermediate_buffer
+        # Sender's connector address, or the payload itself for run requests.
+        self.payload_sender_info: PayloadSenderInfo | None = payload_sender_info
+        # Typed per-request opt-in for last-layer hidden-state return
+        # (RL teacher rollouts); read by the MRv2 runner's add_requests.
+        self.return_hidden_states: bool = bool(return_hidden_states)
+        # Active Hybrid (KV + GDN/Mamba) state checkpoint record (C_floor / C_turn).
+        self.hybrid_checkpoint: object | None = None
 
     @staticmethod
     def _maybe_decode_prompt_embeds(
@@ -61,6 +89,7 @@ class OmniRequest(Request):
         cls,
         request: OmniEngineCoreRequest,
         block_hasher: Callable[["Request"], list["BlockHash"]] | None,
+        block_hashes: list["BlockHash"] | None = None,
     ) -> "Request":
         """Create an OmniRequest from an OmniEngineCoreRequest.
 
@@ -68,6 +97,9 @@ class OmniRequest(Request):
             request: The OmniEngineCoreRequest to convert
             block_hasher: Optional function to compute block hashes for
                 prefix caching
+            block_hashes: Optional frontend-computed prompt block hashes
+                (v0.34); the hasher continues from the first block they
+                do not cover.
 
         Returns:
             OmniRequest instance created from the engine core request
@@ -79,6 +111,7 @@ class OmniRequest(Request):
             client_index=request.client_index,
             prompt_token_ids=request.prompt_token_ids,
             prompt_embeds=request.prompt_embeds,
+            prompt_is_token_ids=request.prompt_is_token_ids,
             mm_features=request.mm_features,
             sampling_params=request.sampling_params,
             pooling_params=request.pooling_params,
@@ -88,7 +121,48 @@ class OmniRequest(Request):
             priority=request.priority,
             trace_headers=request.trace_headers,
             block_hasher=block_hasher,
+            block_hashes=block_hashes,
             additional_information=request.additional_information,
+            model_intermediate_buffer=getattr(request, "model_intermediate_buffer", None),
+            payload_sender_info=request.payload_sender_info,
+            return_hidden_states=getattr(request, "return_hidden_states", False),
             resumable=request.resumable,
+            session_id=request.session_id,
+            kv_hints=request.kv_hints,
             reasoning_ended=request.reasoning_ended,
+            reasoning_parser_kwargs=request.reasoning_parser_kwargs,
+            abort_immediately=request.abort_immediately,
+        )
+
+
+@dataclass
+class OmniStreamingUpdate:
+    """
+    Override: add additional information
+    Lightweight data for streaming session continuation.
+
+    Contains only the fields needed to update an existing streaming session
+    with new input data.
+    """
+
+    mm_features: list[MultiModalFeatureSpec] | None
+    prompt_token_ids: list[int] | None
+    max_tokens: int
+    arrival_time: float
+    sampling_params: SamplingParams | None
+    additional_information: AdditionalInformationPayload | None = None
+    model_intermediate_buffer: dict | None = None
+
+    @classmethod
+    def from_request(cls, request: "Request") -> "OmniStreamingUpdate | None":
+        if not request.resumable:
+            return None
+        return cls(
+            mm_features=request.mm_features,
+            prompt_token_ids=request.prompt_token_ids,
+            max_tokens=request.max_tokens,
+            arrival_time=request.arrival_time,
+            sampling_params=request.sampling_params,
+            additional_information=request.additional_information,
+            model_intermediate_buffer=getattr(request, "model_intermediate_buffer", None),
         )

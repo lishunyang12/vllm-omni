@@ -1,7 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
+
 from __future__ import annotations
 
 import logging
 import os
+from dataclasses import asdict, is_dataclass
 from multiprocessing import shared_memory as _shm
 from typing import Any
 
@@ -10,10 +14,47 @@ from vllm_omni.platforms import current_omni_platform
 
 logger = logging.getLogger(__name__)
 
+# Default for ``visible_baseline``: read the live device-control env var.
+# Explicit ``None`` means the caller captured an unset env and must not fall
+# back to a later thread's temporary CUDA_VISIBLE_DEVICES.
+_LIVE_DEVICE_ENV = object()
+
+
+def resolve_stage_physical_devices(
+    stage_id: int,
+    devices: str | int | None,
+    *,
+    visible_baseline: str | None | object = _LIVE_DEVICE_ENV,
+) -> str | None:
+    """Map logical stage devices to physical IDs without mutating process env.
+
+    ``visible_baseline`` is the device-control env captured at the start of
+    replica init. Pass the captured string, or ``None`` when that env was
+    unset. Omitting the argument reads the live env (single-threaded callers).
+
+    Parallel stage init must pass the captured value: another thread may have
+    already narrowed ``CUDA_VISIBLE_DEVICES`` for a different stage.
+    """
+    if devices in (None, "cpu"):
+        return None
+
+    if not isinstance(devices, (int, str)):
+        raise TypeError(f"Expected str or int device IDs for stage initialization, got type {type(devices)}")
+
+    device_list = _parse_device_list(devices)
+    env_var = current_omni_platform.device_control_env_var
+    visible_devices = os.environ.get(env_var) if visible_baseline is _LIVE_DEVICE_ENV else visible_baseline
+    if visible_devices is not None:
+        visible_device_list = _parse_device_list(visible_devices)
+        device_list = _map_device_list(stage_id, device_list, visible_device_list)
+    return ",".join(device_list)
+
 
 def set_stage_devices(
     stage_id: int,
     devices: str | int | None,
+    *,
+    visible_baseline: str | None | object = _LIVE_DEVICE_ENV,
 ) -> str | None:
     """Configure per-stage device visibility and current device (CUDA or NPU).
 
@@ -42,19 +83,18 @@ def set_stage_devices(
         The list of physical devices that were set for the given stage
         or None if we have no passed devices / are using cpu.
     """
-    env_var = current_omni_platform.device_control_env_var
-    vis = os.environ.get(env_var)
-
     if devices in (None, "cpu"):
         logger.debug("[Stage-%s] Using default device visibility (devices=%s)", stage_id, devices)
         return None
 
     elif isinstance(devices, (int, str)):
-        device_list = _parse_device_list(devices)
-        if vis is not None:
-            visible_device_list = _parse_device_list(vis)
-            device_list = _map_device_list(stage_id, device_list, visible_device_list)
-        device_str = ",".join(device_list)
+        device_str = resolve_stage_physical_devices(
+            stage_id,
+            devices,
+            visible_baseline=visible_baseline,
+        )
+        if device_str is None:
+            return None
         current_omni_platform.set_device_control_env_var(device_str)
         return device_str
 
@@ -96,6 +136,24 @@ def _map_device_list(stage_id: int, device_list: list[str], visible_device_list:
         raise ValueError("Logical devices must be non-negative integers")
 
     logical_ids = [int(device) for device in device_list]
+
+    # If ALL logical device IDs are >= num_visible, none can be 0-based indices
+    # into the visible list — they must be physical device IDs.  This happens
+    # during multi-replica stage initialization where split_devices_for_replicas
+    # assigns physical device IDs (e.g. "2") that are not part of the current
+    # process's CUDA_VISIBLE_DEVICES but are valid physical GPUs.  Pass them
+    # through directly so the replica subprocess inherits the correct device.
+    if logical_ids and all(d >= num_visible for d in logical_ids):
+        logger.warning(
+            "Stage %s has device IDs %s, none of which are < the visible device count %d "
+            "(visible=%s). Treating them as physical device IDs and passing through.",
+            stage_id,
+            device_list,
+            num_visible,
+            visible_device_list,
+        )
+        return list(device_list)
+
     mapped_devices = [visible_device_list[idx] for idx in logical_ids if idx < num_visible]
     mapping_pairs = [
         f"{logical_id}->{visible_device_list[logical_id]}" for logical_id in logical_ids if logical_id < num_visible
@@ -132,7 +190,7 @@ def serialize_obj(obj: Any) -> bytes:
     return OmniSerializer.serialize(obj)
 
 
-def shm_write_bytes(payload: bytes, name: str | None = None) -> dict[str, Any]:
+def shm_write_bytes(payload: bytes | bytearray | memoryview, name: str | None = None) -> dict[str, Any]:
     """Write bytes into SharedMemory and return meta dict {name,size}.
 
     Caller should close the segment; the receiver should unlink.
@@ -163,10 +221,10 @@ def shm_write_bytes(payload: bytes, name: str | None = None) -> dict[str, Any]:
 
 
 def shm_read_bytes(meta: dict[str, Any]) -> bytes:
-    """Read bytes from SharedMemory by meta {name,size} and cleanup."""
+    """Read and unlink shared memory; an omitted size reads the full segment."""
     shm = _shm.SharedMemory(name=meta["name"])  # type: ignore[index]
     mv = memoryview(shm.buf)
-    data = bytes(mv[: meta["size"]])
+    data = bytes(mv[: meta.get("size", shm.size)])
     del mv
     try:
         shm.close()
@@ -220,6 +278,8 @@ def _to_dict(x: Any) -> dict[str, Any]:
     try:
         if isinstance(x, dict):
             return dict(x)
+        if is_dataclass(x) and not isinstance(x, type):
+            return asdict(x)
         return _omega_to_dict(x)
     except Exception:
         try:
