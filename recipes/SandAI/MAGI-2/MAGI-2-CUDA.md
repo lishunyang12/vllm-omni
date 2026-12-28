@@ -49,13 +49,15 @@ docker run --rm -it --gpus all --network host \
 ### Install from source
 
 Follow the [CUDA installation guide](../../../docs/getting_started/installation/gpu/cuda.inc.md)
-using a checkout with `Magi2BasePipeline` and the matching vLLM version.
+using a checkout with `Magi2VideoPipeline` and the matching vLLM version.
 
 ### Start serving
 
 Run the command for your GPU in the [setup table](#recommended-setup).
-The FlashInfer profiles require CuTe DSL, `multi_head_latent_moe` and
-`--enforce-eager`. B300 uses native BF16. Its transformer runs eagerly
+The FlashInfer profiles require CuTe DSL, `--enforce-eager` and a build of
+`multi_head_latent_moe` that accepts `quantization` in
+`prepare_multi_head_latent_moe_weights`, including for BF16.
+B300 uses native BF16. Its transformer runs eagerly
 even if you omit the flag.
 
 ### Check the server

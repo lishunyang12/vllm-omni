@@ -13,7 +13,7 @@ cards. The first card also runs the text encoder and VAE decoder.
 
 ```console
 CCL_SYCL_CCL_BARRIER=1 VLLM_OMNI_DLO_DP_WAVE_TIMEOUT=7200 \
-vllm serve /models/MAGI-2 --omni --model-class-name Magi2BasePipeline \
+vllm serve /models/MAGI-2 --omni --model-class-name Magi2VideoPipeline \
   --host 127.0.0.1 --port 8000 --num-gpus 8 \
   --tensor-parallel-size 1 --ulysses-degree 4 --ring-degree 2 \
   --text-encoder-tp-size 1 --vae-patch-parallel-size 1 \
@@ -35,7 +35,7 @@ Reserve additional host memory for weights and staging buffers.
 
 ```console
 CCL_SYCL_CCL_BARRIER=1 VLLM_OMNI_DLO_DP_WAVE_TIMEOUT=7200 \
-vllm serve /models/MAGI-2 --omni --model-class-name Magi2BasePipeline \
+vllm serve /models/MAGI-2 --omni --model-class-name Magi2VideoPipeline \
   --host 127.0.0.1 --port 8000 --num-gpus 8 \
   --tensor-parallel-size 1 --ulysses-degree 8 --ulysses-a2a-backend auto \
   --text-encoder-tp-size 1 --vae-patch-parallel-size 1 \

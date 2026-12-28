@@ -59,7 +59,7 @@ Choose the recipe that matches your checkpoint.
 
 | Checkpoint | Pipeline | Guides |
 | --- | --- | --- |
-| [`sand-ai/MAGI-2`](./SandAI/MAGI-2/README.md) | `Magi2BasePipeline` | [Recommended NVIDIA setup](./SandAI/MAGI-2/MAGI-2-CUDA.md#recommended-setup) · [Requests](./SandAI/MAGI-2/MAGI-2-requests.md) · [All hardware](./SandAI/MAGI-2/README.md) |
+| [`sand-ai/MAGI-2`](./SandAI/MAGI-2/README.md) | `Magi2VideoPipeline` | [Recommended NVIDIA setup](./SandAI/MAGI-2/MAGI-2-CUDA.md#recommended-setup) · [Requests](./SandAI/MAGI-2/MAGI-2-requests.md) · [All hardware](./SandAI/MAGI-2/README.md) |
 | [`sand-ai/MAGI-2-preview`](./SandAI/MAGI-2-preview/README.md) | `Magi2Pipeline` | [NVIDIA L20X](./SandAI/MAGI-2-preview/MAGI-2-preview-L20X.md) · [NPU](./SandAI/MAGI-2-preview/MAGI-2-preview-NPU.md) |
 
 ### Open the interactive recipe

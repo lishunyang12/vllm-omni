@@ -12,7 +12,7 @@ The command extends the DLO timeout to six hours for ten-second videos.
 
 ```console
 VLLM_OMNI_DLO_DP_WAVE_TIMEOUT=21600 VLLM_WORKER_MULTIPROC_METHOD=spawn \
-vllm serve /models/MAGI-2 --omni --model-class-name Magi2BasePipeline \
+vllm serve /models/MAGI-2 --omni --model-class-name Magi2VideoPipeline \
   --host 127.0.0.1 --port 8000 --num-gpus 8 \
   --tensor-parallel-size 1 --ulysses-degree 8 \
   --enable-distributed-layerwise-offload --dlo-no-use-allgather \

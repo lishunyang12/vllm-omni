@@ -10,7 +10,7 @@ load from host memory during generation.
 
 ```console
 VLLM_WORKER_MULTIPROC_METHOD=spawn VLLM_OMNI_DLO_DP_WAVE_TIMEOUT=1800 \
-  vllm serve /models/MAGI-2 --omni --model-class-name Magi2BasePipeline \
+  vllm serve /models/MAGI-2 --omni --model-class-name Magi2VideoPipeline \
   --host 127.0.0.1 --port 8000 \
   --num-gpus 8 --tensor-parallel-size 1 --text-encoder-tp-size 8 \
   --ulysses-degree 8 --ulysses-a2a-backend auto \

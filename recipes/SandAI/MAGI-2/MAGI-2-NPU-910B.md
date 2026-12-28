@@ -13,7 +13,7 @@ Keep `magi2_dlo_cache_gib` at zero because the host staging buffers are unpinned
 
 ```console
 VLLM_OMNI_DLO_DP_WAVE_TIMEOUT=7200 \
-vllm serve /models/MAGI-2 --omni --model-class-name Magi2BasePipeline \
+vllm serve /models/MAGI-2 --omni --model-class-name Magi2VideoPipeline \
   --host 127.0.0.1 --port 8000 --num-gpus 8 \
   --tensor-parallel-size 1 --ulysses-degree 8 --ring-degree 1 \
   --text-encoder-tp-size 8 --ulysses-a2a-backend auto \

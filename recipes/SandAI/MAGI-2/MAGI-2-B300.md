@@ -20,7 +20,7 @@ Start the server on the host with all eight GPUs.
 
 ```console
 VLLM_WORKER_MULTIPROC_METHOD=spawn \
-  vllm serve /models/MAGI-2 --omni --model-class-name Magi2BasePipeline \
+  vllm serve /models/MAGI-2 --omni --model-class-name Magi2VideoPipeline \
   --host 127.0.0.1 --port 8000 \
   --num-gpus 8 --tensor-parallel-size 1 \
   --text-encoder-tp-size 8 --ulysses-degree 8 --ulysses-a2a-backend auto \
@@ -55,7 +55,7 @@ Stop the server to free the GPUs. Run this command from the repository root.
 
 ```console
 python examples/offline_inference/text_to_video/text_to_video.py \
-  --model /models/MAGI-2 --model-class-name Magi2BasePipeline \
+  --model /models/MAGI-2 --model-class-name Magi2VideoPipeline \
   --prompt 'Wind moves the branches in a blue forest. Leaves rustle and a bird calls.' \
   --enforce-eager --ulysses-degree 8 --seed 42 --fps 25 \
   --extra-body '{"seconds":4}' --output magi2.mp4

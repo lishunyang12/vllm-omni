@@ -68,7 +68,7 @@ model:
   context_length: 0
   base_args:
     - "--model-class-name"
-    - "Magi2BasePipeline"
+    - "Magi2VideoPipeline"
     - "--host"
     - "127.0.0.1"
     - "--num-gpus"
@@ -466,12 +466,12 @@ notes:
   - title: "FlashInfer requirements"
     when:
       variants: [fp8, mxfp8, nvfp4]
-    body: "Use a FlashInfer build with multi_head_latent_moe and CuTe DSL. Only routed experts are quantized."
+    body: "Use a CuTe DSL build of FlashInfer whose prepare_multi_head_latent_moe_weights accepts quantization. Only routed experts are quantized."
   - title: "B200 uses resident FlashInfer BF16"
     when:
       hardware: [b200]
       variants: [default]
-    body: "This configuration needs the FlashInfer multi_head_latent_moe API and CuTe DSL."
+    body: "The BF16 path also passes quantization to prepare_multi_head_latent_moe_weights."
 
 guide: |
   ## Recommended setup
@@ -499,8 +499,10 @@ guide: |
     and start the server with the parent directory `/models/MAGI-2`.
   - For NVIDIA GPUs, use `vllm/vllm-omni:magi-2` or follow the
     [source installation guide](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#install-from-source).
-  - FlashInfer configurations require CuTe DSL, the `multi_head_latent_moe`
-    API and `--enforce-eager`. During initialization, each worker stages
+  - FlashInfer configurations require CuTe DSL and `--enforce-eager`.
+    Use a `multi_head_latent_moe` build whose `prepare_multi_head_latent_moe_weights`
+    accepts the `quantization` argument, even for BF16.
+    During initialization, each worker stages
     about 108 GiB of BF16 expert weights in host RAM before packing
     (864 GiB across eight workers). Allow additional memory for buffers
     and layer offloading.

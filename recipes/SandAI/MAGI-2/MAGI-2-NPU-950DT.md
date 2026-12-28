@@ -30,7 +30,7 @@ PYTORCH_NPU_ALLOC_CONF=expandable_segments:True \
 VLLM_OMNI_VIDEO_SYNC_TIMEOUT=7200 \
 VLLM_OMNI_DLO_DP_WAVE_TIMEOUT=7200 \
 VLLM_OMNI_ASYNC_OUTPUT_TIMEOUT=7200 \
-vllm serve /models/MAGI-2 --omni --model-class-name Magi2BasePipeline \
+vllm serve /models/MAGI-2 --omni --model-class-name Magi2VideoPipeline \
   --host 127.0.0.1 --port 8000 --num-gpus 8 \
   --tensor-parallel-size 1 --ulysses-degree 8 --ring-degree 1 \
   --text-encoder-tp-size 8 --ulysses-a2a-backend auto \
@@ -60,7 +60,7 @@ package. Prepend its absolute path to `ASCEND_CUSTOM_OPP_PATH` and its
 Native MoE and MHMoE process up to 250,000 rows per chunk by default.
 To reduce the limit, add `"magi2_moe_chunk_rows":125000` to the existing
 `--custom-pipeline-args` object. Eagle V2 QKV fusion requires FP32 gamma
-support. Set `MAGI2_BASE_MHC_FUSION=0` to disable mHC fusion.
+support. Set `MAGI2_MHC_FUSION=0` to disable mHC fusion.
 
 ## Optional RainFusion attention
 
