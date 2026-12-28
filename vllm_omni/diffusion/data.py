@@ -260,7 +260,11 @@ def validate_host_weight_runtime_options(*, mode: object, root: object) -> None:
         raise ValueError("enabled Host Weight Runtime requires host_weight_runtime_root")
 
 
-def validate_diffusion_sleep(model_class_name: str | None, additional_config: Mapping[str, Any]) -> None:
+def validate_diffusion_sleep(
+    model_class_name: str | None,
+    additional_config: Mapping[str, Any],
+    custom_pipeline_args: Mapping[str, Any] | None = None,
+) -> None:
     """Reject sleep when retained DiT weights live outside the sleep allocator."""
     # Some stage configs leave pipeline selection to the worker at load time.
     if (
@@ -268,6 +272,12 @@ def validate_diffusion_sleep(model_class_name: str | None, additional_config: Ma
         and additional_config.get("minimax_h3_retain_resident_cores") is True
     ):
         raise ValueError("minimax_h3_retain_resident_cores is incompatible with sleep mode")
+    key = "magi2_dlo_retain_resident"
+    if (
+        model_class_name in (None, "Magi2BasePipeline")
+        and (custom_pipeline_args or {}).get(key, additional_config.get(key)) is True
+    ):
+        raise ValueError("magi2_dlo_retain_resident is incompatible with sleep mode")
 
 
 def validate_dlo_host_registration_options(
@@ -2765,6 +2775,8 @@ class BlockSparseSpec:
     index selector such as "0-3,38") exempts individual DiT blocks. Those two are
     the accuracy knobs to trade back quality at a fixed ``sparsity``.
     ``precision`` selects the kernel precision mode (see ``RainFusionPrecision``).
+    Leave ``sparse_type`` unset for the consuming backend's default (rf_v2 for
+    BF16 RainFusion and rf_v3 for MAGI-2 mixed precision).
     """
 
     sparsity: float = 0.8
@@ -2773,16 +2785,18 @@ class BlockSparseSpec:
     precision: str = RainFusionPrecision.BF16.value
     skip_layers: str | list[int] | None = None
     skip_layer_indices: set[int] | None = field(default=None, repr=False)
-    sparse_type: str = "rf_v2"
+    sparse_type: str | None = None
     bsa_backend: str | None = None
     parallel: dict | None = None
     image_sparsity: float = 0.0
 
     def __post_init__(self) -> None:
-        if self.sparse_type not in ("rf_v2", "rf_v3"):
+        if self.sparse_type not in (None, "rf_v2", "rf_v3"):
             raise ValueError("block_sparse.sparse_type must be rf_v2 or rf_v3")
         if self.parallel is not None:
             MindIEParallelConfig(**self.parallel)
+        if isinstance(self.sparsity, bool) or not isinstance(self.sparsity, (int, float)):
+            raise ValueError("block_sparse.sparsity must be a number")
         self.sparsity = _in_range(self.sparsity, "block_sparse.sparsity", 0.0, 1.0) or 0.0
         self.image_sparsity = _in_range(self.image_sparsity, "block_sparse.image_sparsity", 0.0, 1.0) or 0.0
         if self.start_step < 0:
@@ -2797,7 +2811,7 @@ class BlockSparseSpec:
         if self.bsa_backend not in (None, "cann", "eagle"):
             raise ValueError("block_sparse.bsa_backend must be cann or eagle")
         if self.parallel is not None:
-            self.bsa_backend = resolve_mindie_sparse_backend(self.sparse_type, precision, self.bsa_backend)
+            self.bsa_backend = resolve_mindie_sparse_backend(self.sparse_type or "rf_v2", precision, self.bsa_backend)
         self.skip_layer_indices = parse_kv_cache_skip_selector(self.skip_layers)
 
 
@@ -2949,7 +2963,7 @@ class AttentionSpec:
             kw["start_step"] = bs.start_step
             kw["end_step"] = bs.end_step
             kw["precision"] = bs.precision
-            if bs.sparse_type != "rf_v2":
+            if bs.sparse_type is not None:
                 kw["sparse_type"] = bs.sparse_type
             if bs.bsa_backend is not None:
                 kw["bsa_backend"] = bs.bsa_backend

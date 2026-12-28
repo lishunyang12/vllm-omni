@@ -1,0 +1,62 @@
+# MAGI-2 on NVIDIA H200
+
+Start with FlashInfer FP8 (E4M3), Dense attention and layer offload for activation headroom.
+If the full workload fits, try [resident FP8](#resident-alternative)
+to avoid host transfers.
+Hopper runs FP8 directly. MXFP8 adds software scaling overhead.
+
+## Start a server
+
+Follow the [CUDA prerequisites](MAGI-2-CUDA.md#start-a-server). Run on
+eight matching GPUs. Replace `/models/MAGI-2` with the assembled checkpoint.
+
+```bash
+VLLM_WORKER_MULTIPROC_METHOD=spawn VLLM_OMNI_DLO_DP_WAVE_TIMEOUT=1800 \
+  vllm serve /models/MAGI-2 --omni --model-class-name Magi2BasePipeline \
+  --host 127.0.0.1 --port 8000 \
+  --num-gpus 8 --tensor-parallel-size 1 --text-encoder-tp-size 8 \
+  --ulysses-degree 8 --ulysses-a2a-backend auto \
+  --vae-patch-parallel-size 8 --vae-parallel-mode tile --vae-use-tiling \
+  --dtype bfloat16 --enforce-eager --max-num-seqs 1 \
+  --diffusion-quantization-config '{"moe":"fp8_per_channel"}' \
+  --enable-distributed-layerwise-offload --dlo-no-use-allgather \
+  --dlo-resident-layers 8 --init-timeout 2400 --stage-init-timeout 1800
+```
+
+## Send a request
+
+In a second terminal on this host, [check the server](MAGI-2-CUDA.md#check-the-server).
+Run the [text example](MAGI-2-requests.md#text)
+and [download the MP4](MAGI-2-requests.md#poll-and-download). Then
+[check the streams and try media inputs](MAGI-2-CUDA.md#validate-before-tuning).
+
+## Choose attention for your workload
+
+Keep eight layers resident to leave room for references. The
+[four-second examples](MAGI-2-CUDA.md#four-second-serving-measurements)
+peaked at 38.52 GiB per GPU with Dense. Sol-Attn brought text generation
+from **62.30 s to 50.73 s** and first-frame generation from 63.06 s to
+58.23 s. Dense was faster for mixed references (99.42 s versus 107.22 s).
+
+To try [Sol-Attn 0.5.0 with CuTe DSL](MAGI-2-CUDA.md#sol-serving-results),
+append `--diffusion-attention-config.per_role.self.backend SOL_ATTN` to
+the first command and restart the server. Compare with Dense at the same seed.
+
+## Resident alternative
+
+Use this configuration when the full FP8 transformer fits alongside your
+largest request. The [offloaded configuration](#start-a-server) leaves
+more memory for activations. Compare both on the same host with the same
+inputs before switching.
+
+```bash
+VLLM_WORKER_MULTIPROC_METHOD=spawn \
+  vllm serve /models/MAGI-2 --omni --model-class-name Magi2BasePipeline \
+  --host 127.0.0.1 --port 8000 \
+  --num-gpus 8 --tensor-parallel-size 1 --text-encoder-tp-size 8 \
+  --ulysses-degree 8 --ulysses-a2a-backend auto \
+  --vae-patch-parallel-size 8 --vae-parallel-mode tile --vae-use-tiling \
+  --dtype bfloat16 --enforce-eager --max-num-seqs 1 \
+  --diffusion-quantization-config '{"moe":"fp8_per_channel"}' \
+  --init-timeout 2400 --stage-init-timeout 1800
+```

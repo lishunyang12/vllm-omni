@@ -53,6 +53,32 @@ Use the [FastH3 family guide](./FastVideo/README.md) to choose a release,
 or go directly to [FastH3 RefOmni Single Card](<./FastVideo/FastH3 RefOmni Single Card.md>)
 for RTX 4090, RTX 5090, DGX Spark, and RTX PRO 6000 Blackwell.
 
+## MAGI-2 on NVIDIA GPUs
+
+Start with the [recommended setup](./SandAI/MAGI-2-CUDA.md#recommended-setup)
+for eight H100, H200, RTX PRO 6000, B200 or B300 GPUs on one host.
+Choose your GPU, launch the server and [generate a first video](./SandAI/MAGI-2-CUDA.md#validate-before-tuning).
+Use the [latency comparison](./SandAI/MAGI-2-CUDA.md#four-second-serving-measurements)
+to choose attention for text, first-frame or mixed-reference requests.
+
+## Preview MAGI-2
+
+The [MAGI-2 recipe](./models/sand-ai/MAGI-2.yaml) uses the built-in
+`ascend_910b` hardware entry for the eight-device 64 GB profile.
+The renderer imports YAML separately from images. To preview the
+[architecture diagram](./SandAI/magi-2-architecture.svg), run the following
+from the vLLM-Omni root with the renderer in a sibling directory named
+`recipes`.
+
+```bash
+cp recipes/SandAI/magi-2-architecture.svg ../recipes/public/
+```
+
+Follow the [renderer instructions](https://github.com/vllm-project/recipes/blob/main/CONTRIBUTING.md#quick-start)
+to point `sources.local.yaml` at the vLLM-Omni recipes. Start the renderer
+with `pnpm dev` and open [MAGI-2](http://localhost:3000/sand-ai/MAGI-2).
+If the renderer selects another port, use the one printed in the terminal.
+
 ## Available Recipes
 
 | Recipe | Task | Hardware |
@@ -140,6 +166,12 @@ for RTX 4090, RTX 5090, DGX Spark, and RTX PRO 6000 Blackwell.
 | [`Runway/Praxis-1.md`](./Runway/Praxis-1.md) | Closed-loop video/action robot policy (DROID single arm, YAM two arms): offline, OpenPI and Positronic serving | 1x NVIDIA H100 80GB |
 | [`SandAI/MAGI-2-preview-L20X.md`](./SandAI/MAGI-2-preview-L20X.md) | Native Preview-stage text/image-to-video-and-audio generation | 1x/4x NVIDIA L20X 140 GiB qualified |
 | [`SandAI/MAGI-2-preview-NPU.md`](./SandAI/MAGI-2-preview-NPU.md) | Online Preview-stage T2VA at 272p | 4x NPU, 112 GiB each; TP1/SP4 eager |
+| [`SandAI/MAGI-2-CUDA.md`](./SandAI/MAGI-2-CUDA.md) | MAGI-2 serving configurations and latency by request type | 8x H100, H200, RTX PRO 6000 Blackwell Server Edition, B200 or B300 |
+| [`SandAI/MAGI-2-B300.md`](./SandAI/MAGI-2-B300.md) | MAGI-2 T2VA, I2VA, Ref2VA and experimental local editing | 8x NVIDIA B300, U8 with request and step modes |
+| [`SandAI/MAGI-2-MUSA-MTTS5000.md`](./SandAI/MAGI-2-MUSA-MTTS5000.md) | MAGI-2 Base BF16 and W8A8-FP8 (Block-128) generation on Moore Threads MUSA | MTT S5000 |
+| [`SandAI/MAGI-2-NPU-950DT.md`](./SandAI/MAGI-2-NPU-950DT.md) | MAGI-2 generation and local editing with a pinned checkpoint cache | 8x Ascend 950DT |
+| [`SandAI/MAGI-2-XPU.md`](./SandAI/MAGI-2-XPU.md) | MAGI-2 T2VA with BF16 offload or online MXFP8 experts | 8x Intel® GPU D-series, 160 GB each |
+| [`SandAI/MAGI-2-NPU-910B.md`](./SandAI/MAGI-2-NPU-910B.md) | MAGI-2 generation and local editing with unpinned host staging | 8x Ascend 910B, 64 GB per NPU |
 | [`Robbyant/LingBot-World-2.0.md`](./Robbyant/LingBot-World-2.0.md) | Offline and streaming interactive world generation | 1x H200/B200 or 2x B200 for TP=2 |
 | [`TaoLiveAIGC/TaoMate-H3.md`](./TaoLiveAIGC/TaoMate-H3.md) | Realtime streaming presenter: MiniMax-H3 + TaoMate LoRA on the AR-Diffusion runtime | 2x H200-class FP8 (USP2) or 4x BF16 (USP4) |
 | [`TaoLiveAIGC/TaoMate-R1.md`](./TaoLiveAIGC/TaoMate-R1.md) | Reference-conditioned realtime streaming: MiniMax-H3 Ref2VA + TaoMate-R1 opening/continuation LoRA banks on the AR-Diffusion runtime | 4x 96 GB FP8 (USP4) |

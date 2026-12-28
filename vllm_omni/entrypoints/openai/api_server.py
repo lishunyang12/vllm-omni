@@ -3504,6 +3504,7 @@ async def create_video(
         HTTPStatus.INTERNAL_SERVER_ERROR.value: {"model": ErrorResponse},
     },
 )
+@with_cancellation
 async def create_video_sync(
     raw_request: Request,
     ctx: tuple[

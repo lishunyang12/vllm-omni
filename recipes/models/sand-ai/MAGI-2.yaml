@@ -1,0 +1,1503 @@
+# yaml-language-server: $schema=https://recipes.vllm.ai/recipe.schema.json
+meta:
+  title: "MAGI-2"
+  slug: "magi-2"
+  provider: "SandAI"
+  description: "Generate video with synchronized stereo audio from text, a first frame or ordered references. Edit video and audio with masks using MAGI-2 in vLLM-Omni."
+  date_added: "2026-12-26"
+  date_updated: "2026-12-28"
+  tasks: [omni]
+  related_recipes: []
+  default_hardware: b300
+  default_variant:
+    h100: fp8
+    h200: fp8
+    b200: default
+    b300: default
+    rtx_pro_6000_8x: nvfp4
+  supported_variants:
+    h100: &hopper [default, fp8, mxfp8]
+    h200: *hopper
+    b200: &blackwell [default, fp8, mxfp8, nvfp4]
+    b300: *blackwell
+    rtx_pro_6000_8x: *blackwell
+    gb200: &native [default]
+    gb300: *native
+    rtx_pro_5000_4x: *native
+    rtx_pro_6000_2x: *native
+    rtx_pro_6000_4x: *native
+    mi300x: *native
+    mi325x: *native
+    mi350x: *native
+    mi355x: *native
+    ascend_910b: *native
+    ascend_950dt: *native
+    ascend_950pr_8x: *native
+  hardware:
+    b300: verified
+    ascend_910b: verified
+    ascend_950dt: verified
+    h100: verified
+    h200: verified
+    b200: verified
+    gb200: supported
+    gb300: supported
+    rtx_pro_5000_4x: supported
+    rtx_pro_6000_2x: supported
+    rtx_pro_6000_4x: supported
+    rtx_pro_6000_8x: verified
+    mi300x: supported
+    mi325x: supported
+    mi350x: supported
+    mi355x: supported
+    ascend_950pr_8x: supported
+
+model:
+  model_id: "sand-ai/MAGI-2"
+  min_vllm_version: "0.34.0"
+  install:
+    docker: false
+    pip:
+      note: "Run from the MAGI-2 checkout with vLLM and the matching accelerator runtime already installed. Use FFmpeg, Git LFS, curl 7.76+ and jq for the examples."
+      command: "uv pip install -e ."
+  architecture: moe
+  parameter_count: "482.26B"
+  active_parameters: "26.72B"
+  context_length: 0
+  base_args:
+    - "--model-class-name"
+    - "Magi2BasePipeline"
+    - "--host"
+    - "127.0.0.1"
+    - "--num-gpus"
+    - "8"
+    - "--tensor-parallel-size"
+    - "1"
+    - "--ulysses-degree"
+    - "8"
+    - "--ulysses-a2a-backend"
+    - "auto"
+    - "--text-encoder-tp-size"
+    - "8"
+    - "--vae-patch-parallel-size"
+    - "8"
+    - "--vae-parallel-mode"
+    - "tile"
+    - "--vae-use-tiling"
+    - "--dtype"
+    - "bfloat16"
+    - "--enforce-eager"
+    - "--max-num-seqs"
+    - "1"
+  base_env: {}
+
+omni:
+  port: 8000
+  variant_label: "Variant"
+  variant_hint: "Choose a routed expert format. All variants load sand-ai/MAGI-2. Restart the server after changing formats. See Weight sizes for the weights alone."
+  task_label: "Request Mode"
+  task_hint: "One service handles all modes. Use cURL for a single job and Bench for repeated runs. See the guide for variants."
+  tasks:
+    - id: t2v
+      key: t2va
+      label: "Text"
+      model_id: /models/MAGI-2
+      endpoint: /v1/videos
+      description: "Generate a video from a text prompt alone."
+      curl: |
+        curl -sS -X POST http://localhost:8000/v1/videos \
+          --noproxy localhost --fail-with-body \
+          -F 'prompt=Wind moves the branches in a blue forest. Leaves rustle and a bird calls.' \
+          -F 'seconds=4' \
+          -F 'size=1280x720' \
+          -F 'fps=25' \
+          -F 'num_inference_steps=16' \
+          -F 'seed=42' \
+          -o t2va.job.json &&
+        jq -er '.id' t2va.job.json
+      benchmark: |
+        python3 "${OMNI_ROOT:-.}/benchmarks/diffusion/diffusion_benchmark_serving.py" \
+          --model /models/MAGI-2 \
+          --host localhost \
+          --port 8000 \
+          --endpoint /v1/videos \
+          --dataset random \
+          --task t2v \
+          --num-prompts 3 \
+          --max-concurrency 1 \
+          --warmup-requests 1 \
+          --warmup-concurrency 1 \
+          --warmup-num-inference-steps 16 \
+          --seed 42 \
+          --video-job-timeout 7200 \
+          --random-request-config '[{"width":1280,"height":720,"prompt":"Wind moves the branches in a blue forest. Leaves rustle and a bird calls.","num_inference_steps":16,"num_frames":102,"fps":25,"weight":1}]' \
+          --extra-body '{"seconds":4,"num_frames":102}'
+
+    - id: i2v
+      key: i2va_first
+      label: "First frame"
+      model_id: /models/MAGI-2
+      endpoint: /v1/videos
+      description: "Lock an image as the opening frame."
+      curl: |
+        curl -sS -X POST http://localhost:8000/v1/videos \
+          --noproxy localhost --fail-with-body \
+          -F 'prompt=The camera moves slowly toward the clearing. Leaves rustle overhead.' \
+          -F 'seconds=4' \
+          -F 'size=1280x720' \
+          -F 'fps=25' \
+          -F 'num_inference_steps=16' \
+          -F 'seed=42' \
+          -F 'input_references=@first.jpeg' \
+          -F 'extra_params={"first_frame":0}' \
+          -o i2va_first.job.json &&
+        jq -er '.id' i2va_first.job.json
+      benchmark: |
+        python3 "${OMNI_ROOT:-.}/benchmarks/diffusion/diffusion_benchmark_serving.py" \
+          --model /models/MAGI-2 \
+          --host localhost \
+          --port 8000 \
+          --endpoint /v1/videos \
+          --dataset custom \
+          --dataset-path "$(magi2_case 'The camera moves slowly toward the clearing. Leaves rustle overhead.' first.jpeg)" \
+          --task i2v \
+          --num-prompts 3 \
+          --max-concurrency 1 \
+          --warmup-requests 1 \
+          --warmup-concurrency 1 \
+          --warmup-num-inference-steps 16 \
+          --seed 42 \
+          --video-job-timeout 7200 \
+          --width 1280 \
+          --height 720 \
+          --num-inference-steps 16 \
+          --extra-body '{"seconds":4,"fps":25,"num_frames":102,"extra_params":"{\"first_frame\":0}"}'
+
+    - id: ti2v
+      key: ref_image
+      label: "Image ref"
+      model_id: /models/MAGI-2
+      endpoint: /v1/videos
+      description: "Guide style from an image without locking the first frame."
+      curl: |
+        curl -sS -X POST http://localhost:8000/v1/videos \
+          --noproxy localhost --fail-with-body \
+          -F 'prompt=A paper diorama borrows the forest colors of ref_1. A breeze moves the paper leaves.' \
+          -F 'seconds=4' \
+          -F 'size=1280x720' \
+          -F 'fps=25' \
+          -F 'num_inference_steps=16' \
+          -F 'seed=42' \
+          -F 'input_references=@first.jpeg' \
+          -F 'extra_params={"first_frame":false,"reference_groups":[{"image":0}]}' \
+          -o ref_image.job.json &&
+        jq -er '.id' ref_image.job.json
+      benchmark: |
+        python3 "${OMNI_ROOT:-.}/benchmarks/diffusion/diffusion_benchmark_serving.py" \
+          --model /models/MAGI-2 \
+          --host localhost \
+          --port 8000 \
+          --endpoint /v1/videos \
+          --dataset custom \
+          --dataset-path "$(magi2_case 'A paper diorama borrows the forest colors of ref_1. A breeze moves the paper leaves.' first.jpeg)" \
+          --task ti2v \
+          --num-prompts 3 \
+          --max-concurrency 1 \
+          --warmup-requests 1 \
+          --warmup-concurrency 1 \
+          --warmup-num-inference-steps 16 \
+          --seed 42 \
+          --video-job-timeout 7200 \
+          --width 1280 \
+          --height 720 \
+          --num-inference-steps 16 \
+          --extra-body '{"seconds":4,"fps":25,"num_frames":102,"extra_params":"{\"first_frame\":false,\"reference_groups\":[{\"image\":0}]}"}'
+
+    - id: ti2v
+      key: ref_audio
+      label: "Audio ref"
+      model_id: /models/MAGI-2
+      endpoint: /v1/videos
+      description: "Use a sound clip to guide the scene and its soundtrack."
+      curl: |
+        curl -sS -X POST http://localhost:8000/v1/videos \
+          --noproxy localhost --fail-with-body \
+          -F 'prompt=Dew falls from a leaf in time with the sound in ref_1.' \
+          -F 'seconds=4' \
+          -F 'size=1280x720' \
+          -F 'fps=25' \
+          -F 'num_inference_steps=16' \
+          -F 'seed=42' \
+          -F 'input_references=@sound.wav' \
+          -F 'extra_params={"first_frame":false,"reference_groups":[{"audio":0}]}' \
+          -o ref_audio.job.json &&
+        jq -er '.id' ref_audio.job.json
+      benchmark: |
+        python3 "${OMNI_ROOT:-.}/benchmarks/diffusion/diffusion_benchmark_serving.py" \
+          --model /models/MAGI-2 \
+          --host localhost \
+          --port 8000 \
+          --endpoint /v1/videos \
+          --dataset custom \
+          --dataset-path "$(magi2_case 'Dew falls from a leaf in time with the sound in ref_1.' sound.wav)" \
+          --task t2v \
+          --num-prompts 3 \
+          --max-concurrency 1 \
+          --warmup-requests 1 \
+          --warmup-concurrency 1 \
+          --warmup-num-inference-steps 16 \
+          --seed 42 \
+          --video-job-timeout 7200 \
+          --width 1280 \
+          --height 720 \
+          --num-inference-steps 16 \
+          --extra-body '{"seconds":4,"fps":25,"num_frames":102,"extra_params":"{\"first_frame\":false,\"reference_groups\":[{\"audio\":0}]}"}'
+
+    - id: ti2v
+      key: ref_video
+      label: "Video ref"
+      model_id: /models/MAGI-2
+      endpoint: /v1/videos
+      description: "Follow motion from a video while ignoring its audio."
+      curl: |
+        curl -sS -X POST http://localhost:8000/v1/videos \
+          --noproxy localhost --fail-with-body \
+          -F 'prompt=Follow the camera movement of ref_1 through a snowy park. Add soft wind.' \
+          -F 'seconds=4' \
+          -F 'size=1280x720' \
+          -F 'fps=25' \
+          -F 'num_inference_steps=16' \
+          -F 'seed=42' \
+          -F 'input_references=@clip.mp4' \
+          -F 'extra_params={"first_frame":false,"reference_groups":[{"video":0}]}' \
+          -o ref_video.job.json &&
+        jq -er '.id' ref_video.job.json
+      benchmark: |
+        python3 "${OMNI_ROOT:-.}/benchmarks/diffusion/diffusion_benchmark_serving.py" \
+          --model /models/MAGI-2 \
+          --host localhost \
+          --port 8000 \
+          --endpoint /v1/videos \
+          --dataset custom \
+          --dataset-path "$(magi2_case 'Follow the camera movement of ref_1 through a snowy park. Add soft wind.' clip.mp4)" \
+          --task v2v \
+          --num-prompts 3 \
+          --max-concurrency 1 \
+          --warmup-requests 1 \
+          --warmup-concurrency 1 \
+          --warmup-num-inference-steps 16 \
+          --seed 42 \
+          --video-job-timeout 7200 \
+          --width 1280 \
+          --height 720 \
+          --num-inference-steps 16 \
+          --extra-body '{"seconds":4,"fps":25,"num_frames":102,"extra_params":"{\"first_frame\":false,\"reference_groups\":[{\"video\":0}]}"}'
+
+    - id: ti2v
+      key: ref_video_mixed
+      label: "Mixed refs"
+      model_id: /models/MAGI-2
+      endpoint: /v1/videos
+      description: "Combine a still image, motion from a video and a separate audio clip."
+      curl: |
+        curl -sS -X POST http://localhost:8000/v1/videos \
+          --noproxy localhost --fail-with-body \
+          -F 'prompt=Use the texture of ref_1, the camera motion of ref_2 and the rhythm of ref_3.' \
+          -F 'seconds=4' \
+          -F 'size=1280x720' \
+          -F 'fps=25' \
+          -F 'num_inference_steps=16' \
+          -F 'seed=42' \
+          -F 'input_references=@style.jpeg' \
+          -F 'input_references=@clip.mp4' \
+          -F 'input_references=@sound.wav' \
+          -F 'extra_params={"first_frame":false,"reference_groups":[{"image":0},{"video":0},{"audio":0}]}' \
+          -o ref_video_mixed.job.json &&
+        jq -er '.id' ref_video_mixed.job.json
+      benchmark: |
+        python3 "${OMNI_ROOT:-.}/benchmarks/diffusion/diffusion_benchmark_serving.py" \
+          --model /models/MAGI-2 \
+          --host localhost \
+          --port 8000 \
+          --endpoint /v1/videos \
+          --dataset custom \
+          --dataset-path "$(magi2_case 'Use the texture of ref_1, the camera motion of ref_2 and the rhythm of ref_3.' style.jpeg clip.mp4 sound.wav)" \
+          --task v2v \
+          --num-prompts 3 \
+          --max-concurrency 1 \
+          --warmup-requests 1 \
+          --warmup-concurrency 1 \
+          --warmup-num-inference-steps 16 \
+          --seed 42 \
+          --video-job-timeout 7200 \
+          --width 1280 \
+          --height 720 \
+          --num-inference-steps 16 \
+          --extra-body '{"seconds":4,"fps":25,"num_frames":102,"extra_params":"{\"first_frame\":false,\"reference_groups\":[{\"image\":0},{\"video\":0},{\"audio\":0}]}"}'
+
+    - id: ti2v
+      key: edit_video
+      label: "Edit"
+      model_id: /models/MAGI-2
+      endpoint: /v1/videos
+      description: "Redraw the upper right quadrant and keep the soundtrack. Masked editing is experimental."
+      curl: |
+        curl -sS -X POST http://localhost:8000/v1/videos \
+          --noproxy localhost --fail-with-body \
+          -F 'prompt=A bright yellow paper kite floats above the forest.' \
+          -F 'seconds=4' \
+          -F 'size=1280x720' \
+          -F 'fps=25' \
+          -F 'num_inference_steps=16' \
+          -F 'seed=42' \
+          -F 'source_video=@clip.mp4;type=video/mp4' \
+          -F 'video_noise_mask=@quadrant.json;type=application/json' \
+          -F 'audio_noise_mask=@keep.json;type=application/json' \
+          -F 'extra_params={"edit_feather_px":16}' \
+          -o edit_video.job.json &&
+        jq -er '.id' edit_video.job.json
+      benchmark: |
+        magi2_bench_edit edit_video \
+          -F 'prompt=A bright yellow paper kite floats above the forest.' \
+          -F 'seconds=4' \
+          -F 'size=1280x720' \
+          -F 'fps=25' \
+          -F 'num_inference_steps=16' \
+          -F 'seed=42' \
+          -F 'source_video=@clip.mp4;type=video/mp4' \
+          -F 'video_noise_mask=@quadrant.json;type=application/json' \
+          -F 'audio_noise_mask=@keep.json;type=application/json' \
+          -F 'extra_params={"edit_feather_px":16}'
+
+dependencies:
+  - note: "Assemble sand-ai/MAGI-2 and the three companion models in a clean directory visible to every worker. Reserve about 955 GiB of storage."
+    command: |
+      hf download sand-ai/MAGI-2 --local-dir /models/MAGI-2
+      hf download Qwen/Qwen3.5-27B --local-dir /models/MAGI-2/text_encoder
+      hf download Wan-AI/Wan2.2-TI2V-5B Wan2.2_VAE.pth --local-dir /models/MAGI-2/vae
+      hf download earlab/EAR_VAE pretrained_weight/ear_vae_44k.pyt --local-dir /models/MAGI-2/ear_vae
+    install_modes: [pip]
+
+features: {}
+opt_in_features: []
+compatible_strategies: []
+strategy_overrides: {}
+
+variants:
+  default:
+    precision: bf16
+    description: "Keep the original BF16 weights. B200 uses FlashInfer CuTe DSL. B300 uses the native implementation."
+    vram_minimum_gb: 1224
+    supported_hardware:
+      - b300
+      - ascend_910b
+      - ascend_950dt
+      - h100
+      - h200
+      - b200
+      - gb200
+      - gb300
+      - rtx_pro_5000_4x
+      - rtx_pro_6000_2x
+      - rtx_pro_6000_4x
+      - rtx_pro_6000_8x
+      - mi300x
+      - mi325x
+      - mi350x
+      - mi355x
+      - ascend_950pr_8x
+    hardware_overrides:
+      h100: &stream_eight
+        vram_minimum_gb: 640
+        extra_args:
+          - "--enable-distributed-layerwise-offload"
+          - "--dlo-no-use-allgather"
+          - "--dlo-resident-layers"
+          - "0"
+      h200: *stream_eight
+      b200:
+        extra_env:
+          VLLM_WORKER_MULTIPROC_METHOD: "spawn"
+        extra_args: ["--moe-backend", "flashinfer_cutedsl", "--init-timeout", "2400", "--stage-init-timeout", "1800"]
+      b300:
+        extra_env:
+          VLLM_WORKER_MULTIPROC_METHOD: "spawn"
+        extra_args: ["--init-timeout", "2400", "--stage-init-timeout", "1800"]
+      mi300x: *stream_eight
+      rtx_pro_6000_8x: *stream_eight
+      gb200: &stream_four
+        vram_minimum_gb: 288
+        extra_args:
+          - "--num-gpus"
+          - "4"
+          - "--ulysses-degree"
+          - "4"
+          - "--text-encoder-tp-size"
+          - "4"
+          - "--vae-patch-parallel-size"
+          - "4"
+          - "--enable-distributed-layerwise-offload"
+          - "--dlo-no-use-allgather"
+          - "--dlo-resident-layers"
+          - "0"
+      gb300: *stream_four
+      rtx_pro_5000_4x: *stream_four
+      rtx_pro_6000_4x: *stream_four
+      rtx_pro_6000_2x:
+        vram_minimum_gb: 192
+        extra_args:
+          - "--num-gpus"
+          - "2"
+          - "--ulysses-degree"
+          - "2"
+          - "--text-encoder-tp-size"
+          - "2"
+          - "--vae-patch-parallel-size"
+          - "2"
+          - "--enable-distributed-layerwise-offload"
+          - "--dlo-no-use-allgather"
+          - "--dlo-resident-layers"
+          - "0"
+      ascend_950dt:
+        vram_minimum_gb: 768
+        extra_env:
+          VLLM_OMNI_DLO_DP_WAVE_TIMEOUT: "7200"
+          VLLM_OMNI_VIDEO_SYNC_TIMEOUT: "7200"
+          VLLM_OMNI_ASYNC_OUTPUT_TIMEOUT: "7200"
+        extra_args:
+          - "--ring-degree"
+          - "1"
+          - "--enable-distributed-layerwise-offload"
+          - "--dlo-no-use-allgather"
+          - "--dlo-resident-layers"
+          - "0"
+          - "--custom-pipeline-args"
+          - '{"magi2_dlo_cache_gib":16}'
+          - "--init-timeout"
+          - "7200"
+          - "--stage-init-timeout"
+          - "7200"
+      ascend_910b: &stream_ascend
+        vram_minimum_gb: 512
+        extra_env:
+          VLLM_OMNI_DLO_DP_WAVE_TIMEOUT: "7200"
+        extra_args:
+          - "--ring-degree"
+          - "1"
+          - "--enable-distributed-layerwise-offload"
+          - "--dlo-no-use-allgather"
+          - "--dlo-resident-layers"
+          - "0"
+          - "--custom-pipeline-args"
+          - '{"magi2_moe_chunk_rows":16384}'
+          - "--stage-overrides"
+          - '{"0":{"pin_cpu_memory":false}}'
+          - "--init-timeout"
+          - "7200"
+          - "--stage-init-timeout"
+          - "7200"
+      ascend_950pr_8x: *stream_ascend
+
+  fp8:
+    precision: fp8
+    label: "FP8 W8A8"
+    description: "FlashInfer FP8 W8A8 for routed experts. Recommended on eight H100 or H200 GPUs with layer offload."
+    vram_minimum_gb: 670
+    supported_hardware: &cuda_eight [h100, h200, b200, b300, rtx_pro_6000_8x]
+    extra_args:
+      - "--diffusion-quantization-config"
+      - '{"moe":"fp8_per_channel"}'
+    hardware_overrides: &cuda_eight_bit
+      h100:
+        vram_minimum_gb: 640
+        extra_env: &dlo_env
+          VLLM_WORKER_MULTIPROC_METHOD: "spawn"
+          VLLM_OMNI_DLO_DP_WAVE_TIMEOUT: "1800"
+        extra_args: &dlo_args
+          - "--enable-distributed-layerwise-offload"
+          - "--dlo-no-use-allgather"
+          - "--dlo-resident-layers"
+          - "8"
+          - "--init-timeout"
+          - "2400"
+          - "--stage-init-timeout"
+          - "1800"
+      h200: &cuda_dlo
+        extra_env: *dlo_env
+        extra_args: *dlo_args
+      rtx_pro_6000_8x: *cuda_dlo
+
+  mxfp8:
+    precision: mxfp8
+    description: "FlashInfer MXFP8 W8A8 for routed experts on eight NVIDIA GPUs. Hopper applies the scales in software."
+    vram_minimum_gb: 685
+    supported_hardware: *cuda_eight
+    extra_args:
+      - "--diffusion-quantization-config"
+      - '{"moe":"mxfp8"}'
+    hardware_overrides: *cuda_eight_bit
+
+  nvfp4:
+    precision: nvfp4
+    description: "FlashInfer NVFP4 W4A4 for routed experts on eight Blackwell GPUs. Compare quality with BF16 before deployment."
+    vram_minimum_gb: 424
+    supported_hardware: [b200, b300, rtx_pro_6000_8x]
+    extra_args:
+      - "--diffusion-quantization-config"
+      - '{"moe":"nvfp4_per_token"}'
+    hardware_overrides:
+      rtx_pro_6000_8x: *cuda_dlo
+
+hardware_overrides: {}
+
+hardware_notes:
+  ascend_950dt:
+    title: "Ascend 950DT · BF16 routed experts"
+    body: "Ascend 950 supports MXFP8 in the generic MoE backend. MAGI-2 uses a separate BF16 expert implementation. Keep the BF16 profile for this launch."
+    link:
+      href: https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-NPU-950DT.md#expert-precision
+      label: "950DT precision and offload"
+  rtx_pro_6000_8x:
+    title: "RTX PRO 6000 · NVFP4 with eight resident layers"
+    body: "Start with NVFP4 and Dense attention. In the four-second first-frame example, Sol-Attn reduced server time from 145.56 s to 84.33 s. Compare motion and audio timing with the same seed."
+    link:
+      href: https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-RTX-PRO-6000.md#four-second-requests-on-eight-gpus
+      label: "Measured settings and SOL command"
+
+notes:
+  - title: "B200 · Choose attention for your workload"
+    when:
+      hardware: [b200]
+    body: "With resident BF16 experts, Sol-Attn reduced text generation from 31.72 s to 25.12 s in the four-second example. Use Dense for mixed references (54.48 s versus 79.76 s)."
+  - title: "H100 and H200 · FP8 with eight resident layers"
+    when:
+      hardware: [h100, h200]
+    body: "Start with FP8 and keep layer offload enabled. Sol-Attn saved about 11 seconds per four-second text request on both GPUs. Choose Dense for a service that also handles mixed references."
+  - title: "Experimental FlashInfer experts"
+    when:
+      variants: [fp8, mxfp8, nvfp4]
+    body: "Use a FlashInfer build with multi_head_latent_moe and CuTe DSL. Only routed experts are quantized. Check quality and peak memory at your target duration."
+  - title: "B200 uses resident FlashInfer BF16"
+    when:
+      hardware: [b200]
+      variants: [default]
+    body: "This configuration needs the FlashInfer multi_head_latent_moe API and CuTe DSL. Check memory headroom before generating a long clip."
+
+guide: |
+  ## Recommended setup
+
+  For eight matching NVIDIA GPUs on one host, select your hardware and
+  keep its default variant. Start with Dense attention, one active request
+  and the original BF16 [checkpoint](https://huggingface.co/sand-ai/MAGI-2).
+  Each GPU link opens the launch command.
+
+  | Hardware on one host | Routed experts | Transformer placement | What to check first |
+  | --- | --- | --- | --- |
+  | [8 × H100 80 GB](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-H100.md#start-a-server) | FP8 W8A8 | DLO, 8 resident layers | Keep offload enabled. The FP8 transformer needs about 89 GiB per GPU. |
+  | [8 × H200](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-H200.md#start-a-server) | FP8 W8A8 | DLO, 8 resident layers | Try full residency only after measuring your longest input. |
+  | [8 × RTX PRO 6000](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-RTX-PRO-6000.md#start-a-server) | NVFP4 W4A4 | DLO, 8 resident layers | Check motion and fine detail before trying sparse attention. |
+  | [8 × B200](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-B200.md#start-a-server) | FlashInfer BF16 | Resident | Watch device memory on first-frame and mixed requests. |
+  | [8 × B300](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-B300.md#online-serving) | Native BF16 | Resident | Use Dense attention as the quality reference. |
+
+  The three profiles with distributed layerwise offload (DLO) keep eight
+  transformer layers on each GPU during denoising and stream the other 32
+  from host memory. FlashInfer requires CuTe DSL and the
+  [`multi_head_latent_moe` API](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-CUDA.md#start-a-server).
+
+  ### First request
+
+  1. Assemble the five checkpoint directories under `/models/MAGI-2` using the download commands. Allow about 955 GiB for the files.
+  2. Start the server and wait for `curl --noproxy 127.0.0.1 -fsS http://127.0.0.1:8000/health` to succeed.
+  3. In a second terminal on that host, run **Text → cURL**. [Poll the job and download the MP4](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-requests.md#poll-and-download). Expect 102 frames at 1280×720, 25 fps, with 44.1 kHz stereo audio.
+  4. [Prepare sample files](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-requests.md#prepare-example-files) before trying **First frame** or **Mixed refs**. Check motion, reference fidelity and audio timing on your own inputs.
+
+  ## Tune for your workload
+
+  Keep the recommended expert format and placement. Choose attention
+  based on the inputs your service handles. On eight RTX PRO 6000 GPUs,
+  Sol-Attn saved **at least 49 seconds per video** across the three
+  [four-second examples](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-CUDA.md#four-second-serving-measurements)
+  with development weights.
+
+  | Eight GPUs | Text and first frame | Mixed references |
+  | --- | --- | --- |
+  | H100, H200 or B200 | Try Sol-Attn | Keep Dense |
+  | RTX PRO 6000 | Try Sol-Attn | Try Sol-Attn |
+  | B300 | Keep Dense | Keep Dense |
+
+  Switching input types keeps the server running. To
+  [enable Sol-Attn](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-CUDA.md#sol-serving-results),
+  restart the server and repeat the request with the same input and seed.
+  Check motion, detail and audio timing against your Dense output.
+  For a single endpoint that handles all three inputs on H100, H200,
+  B200 or B300, keep Dense.
+
+  Before increasing residency, [check CUDA memory and transfers](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-CUDA.md#tune-memory-and-transfers)
+  during both loading and generation.
+
+  ## Overview
+
+  [**MAGI-2**](https://huggingface.co/sand-ai/MAGI-2) generates MP4 video with synchronized stereo audio from a
+  single `Magi2BasePipeline` server. Switching request modes changes the
+  `/v1/videos` payload while keeping the model loaded. MAGI-2 Preview uses a
+  separate pipeline and checkpoint layout.
+
+  Use **cURL** to submit one job. **Bench** runs one warmup followed by
+  three sequential jobs. Both request four seconds at 720p and 25 fps with
+  seed 42. Choose a mode below or browse the
+  [full set of requests](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-requests.md).
+
+  | Request Mode | When to use it |
+  | --- | --- |
+  | [Text](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-requests.md#text) | Write a prompt or supply a structured caption. |
+  | [First frame](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-requests.md#first-frame) | Lock the first frame. Optionally guide the ending with a second image. |
+  | [Image ref](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-requests.md#image-ref) | Guide appearance with one or more images while leaving the first frame unlocked. |
+  | [Audio ref](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-requests.md#audio-ref) | Guide the scene with one or more audio clips. |
+  | [Video ref](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-requests.md#video-ref) | Follow motion from one or more video clips, with or without a soundtrack. |
+  | [Mixed refs](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-requests.md#mixed-refs) | Combine different media, optionally with a locked first frame. |
+  | [Edit](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-requests.md#edit) | Edit a region, a time range, or a soundtrack with masks (experimental). |
+
+  ## Model architecture
+
+  The Qwen text encoder processes the prompt and visual references, and the
+  video and audio codecs supply latent tokens. The diffusion transformer
+  (DiT) attends over the combined sequence. Each of the 16 steps updates
+  the target video and audio streams while prompt and reference tokens
+  remain fixed.
+
+  ![MAGI-2 architecture, parameter counts and weight sizes for a 10-second 720p example](/magi-2-architecture.svg)
+
+  | Component | Configuration | Why it matters |
+  | --- | --- | --- |
+  | Transformer | 482.26B total, about 26.72B on a video token's path | Routing reduces work per token. The full bank still needs storage. |
+  | Block layout | Two dense blocks, 36 MoE blocks, two dense blocks | The first and last blocks have modality-specific projections. |
+  | Residual path | Width 6,144, four mHC streams | Long sequences need workspace for multiple residual streams. |
+  | Grouped-query attention | 64 query heads, eight KV heads, head width 128 | Ulysses 8 leaves eight query heads and one KV head per rank. |
+  | Routed experts | 16 independent heads, 256 experts per head, top eight per head | Each token selects 128 expert paths per MoE layer. |
+  | Sampler | 16 Euler steps, video shift 7, audio shift 3 | The distilled default uses no classifier-free guidance. |
+  | Decoding | Turbo video decoder and stereo EAR VAE | The audio timeline follows the actual output frame count. |
+
+  The parameter counts above apply to the DiT. Each BF16 expert occupies
+  6 MiB across its gate, up, and down matrices, totaling 864 GiB across all
+  36 MoE blocks. A long request can activate most of these experts even when
+  the active parameter count for a single token is much lower.
+
+  ## Prerequisites
+
+  Use the [MAGI-2 checkout](https://github.com/Inferact/vllm-omni-sm2) with a matching vLLM installation.
+  The four-second NVIDIA serving examples used vLLM 0.35.0 and PyTorch
+  2.14.0+cu132. FlashInfer profiles also require CuTe DSL and the
+  `multi_head_latent_moe` API. Ascend needs the matching
+  torch-npu and HCCL stack. Use a shared path visible to every worker,
+  including the targets of symlinks. Reserve about 955 GiB for the weights.
+
+  | Directory below `/models/MAGI-2` | Contents |
+  | --- | --- |
+  | `base/` | DiT shards, weight index and latent statistics |
+  | `turbo_vae/` | Turbo decoder configuration and weights |
+  | `text_encoder/` | Qwen3.5-27B weights, processor, tokenizer and chat template |
+  | `vae/` | `Wan2.2_VAE.pth` for visual inputs and optional Wan decoding |
+  | `ear_vae/pretrained_weight/` | `ear_vae_44k.pyt` for stereo audio |
+
+  Download [`sand-ai/MAGI-2`](https://huggingface.co/sand-ai/MAGI-2) for
+  `base/` and `turbo_vae/`. Use the other three download commands for the
+  text encoder, Wan VAE and EAR VAE. All expert formats use the same
+  BF16 checkpoint. Pass the assembled directory to the server and benchmark.
+  From the checkout root, set `export OMNI_ROOT="$PWD"` before changing
+  into the media directory.
+
+  ## Choose a deployment
+
+  A green dot marks hardware with a completed MAGI-2 run. The table lists
+  the tested configurations. Other expert formats, commands and checkpoint
+  revisions need separate validation. Distributed layerwise offload (DLO)
+  streams DiT layers from host memory.
+
+  | Hardware | Placement | Text TP | Requested VPP | Prior coverage |
+  | --- | --- | ---: | ---: | --- |
+  | 8 × H100 or 8 × H200 | FlashInfer FP8, DLO with 8 resident layers | 8 | 8 | Text, first frame and mixed references with Dense and SOL. |
+  | 8 × RTX PRO 6000 | FlashInfer NVFP4, DLO with 8 resident layers | 8 | 8 | Text, first frame and mixed references with Dense and SOL. |
+  | 8 × B200 | Resident FlashInfer BF16 | 8 | 8 | Text, first frame and mixed references with Dense and SOL. |
+  | 8 × B300 | Resident BF16 | 8 | 8 | Text, first frame and mixed references with Dense. |
+  | 8 × Intel GPU D-series, 160 GB each | MXFP8 (U4 × Ring 2) or BF16 (U8 + DLO) | 1 | 1 | Text only. Both configurations completed the ten-second D05 request. |
+  | 8 × MTT S5000 | BF16, DLO | — | — | [Ten-second text example](https://github.com/Inferact/vllm-omni-sm2/pull/28) with 72 GiB of pinned host cache per worker. |
+  | 8 × Ascend 950DT | DLO, pinned 16 GiB cache per worker | 8 | 8 | Earlier offline and HTTP runs used default text and decoder degrees. |
+  | 8 × Ascend 910B, 64 GB each | DLO, unpinned host staging | 8 | 8 | Offline D05 on Atlas 800T A2 (910B2) used text TP4 and VPP4. |
+
+  Dashes indicate that the text encoder or decoder degree was not reported
+  for the run.
+
+  ### Routed expert formats by hardware
+
+  A format in the table has a MAGI-2 code path for the listed layout.
+  The table above describes which runs produced video and audio.
+  Restart the server to switch formats.
+
+  | Hardware | Cards | Available formats | Starting profile |
+  | --- | ---: | --- | --- |
+  | RTX PRO 6000 Server Edition | 8 | BF16, FP8 W8A8, MXFP8, NVFP4 | NVFP4 with DLO |
+  | RTX PRO 6000 | 2 or 4 | BF16 | BF16 with DLO |
+  | GB200 NVL4, GB300 NVL4, RTX PRO 5000 | 4 | BF16 | BF16 with DLO |
+  | H100, H200 | 8 | BF16, FP8 W8A8, MXFP8 | FP8 W8A8 with DLO |
+  | B200, B300 | 8 | BF16, FP8 W8A8, MXFP8, NVFP4 | Resident BF16 |
+  | MI300X, MI325X, MI350X, MI355X | 8 | BF16 candidates | DLO on MI300X, resident on the others |
+  | Ascend 910B, 950DT, 950PR | 8 | BF16 | DLO |
+  | [Intel GPU D-series](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-XPU.md) | 8 | BF16, MXFP8 | BF16 with DLO or MXFP8 without DLO |
+  | [Moore Threads MTT S5000](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-MUSA-MTTS5000.md) | 8 | BF16 | DLO |
+
+  Ascend 950 supports MXFP8 in its general MoE backend. The MAGI-2
+  [950DT recipe](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-NPU-950DT.md#expert-precision)
+  uses BF16 experts. The optional RainFusion `mix` mode changes attention
+  precision only. Use the linked guides for devices outside the selector.
+
+  **The Ascend 910B and 950DT commands request text TP8 and Turbo VPP8.
+  These settings still need validation on both platforms.** Both use DiT TP1
+  and Ulysses 8. The 950DT cache requires pinned host memory. On 910B,
+  keep `pin_cpu_memory` false, omit the cache, and limit MoE chunks to
+  16,384 rows.
+
+  Turbo splits the video into temporal chunks when distributed tiling is
+  active. At 25 fps, a four-second request has only four chunks, so at most
+  four workers can decode them. A ten-second request has nine chunks.
+
+  ### Eight-GPU CUDA profiles
+
+  The eight-GPU CUDA profiles use DiT TP1, Ulysses 8, text encoder TP8 and
+  Turbo VAE patch parallel size 8 (VPP8). Only routed experts change precision.
+  The other components retain their original weights.
+
+  | Hardware | Other available configurations | What was tested |
+  | --- | --- | --- |
+  | H100, H200 | MXFP8 with 8 resident layers or native BF16 with all 40 layers streamed | Hopper applies MXFP8 scales in software. The serving results use FP8 W8A8. |
+  | 8 × RTX PRO 6000 | FP8 or MXFP8 with 8 resident layers, or native BF16 with all 40 layers streamed | The serving results use NVFP4. |
+  | B200, B300 | Resident FP8, MXFP8 or NVFP4 | The three-mode comparison uses BF16. |
+
+  The two- and four-GPU profiles use BF16. FlashInfer FP8 W8A8, MXFP8
+  and NVFP4 require eight GPUs, Ulysses 8 and DiT TP1. NVFP4 also
+  requires Blackwell.
+
+  The [FlashInfer profiles](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-CUDA.md)
+  are experimental. They require the `multi_head_latent_moe` API and
+  CuTe DSL. Start with a short request on the release checkpoint and
+  compare the result against native BF16 before deploying.
+
+  On H100, H200 and eight RTX PRO 6000 GPUs, FlashInfer profiles stream
+  32 of 40 layers and disable weight AllGather. Allow up to 40 minutes
+  for cold startup. On those GPUs, selecting BF16 streams all 40 layers.
+  B200 and B300 keep the BF16 transformer resident.
+
+  ### Four-second CUDA serving results
+
+  The [CUDA serving measurements](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-CUDA.md#four-second-serving-measurements)
+  compare Dense and SOL with the same expert precision and placement
+  on eight GPUs of each model. B300 has Dense results only. Each setup
+  ran one text, one first-frame and one mixed-reference request after
+  warmup with development weights (MAGI-2-Dev). Repeat the tests with
+  the release checkpoint before deploying.
+
+  The API reports server time in `inference_time_s`. Client timing also
+  includes polling and download. Offline timing from conditioning to raw
+  RGB and PCM excludes startup, HTTP and MP4 encoding. Compare runs using
+  the same timing method.
+
+  ### Weight sizes
+
+  The sizes count each weight once across the entire pipeline in decimal GB.
+  They exclude replicated copies, activations and runtime buffers. Moving
+  layers to host memory with DLO does not change the weight count.
+
+  | Variant | DiT | Text encoder and codecs | Total weights |
+  | --- | ---: | ---: | ---: |
+  | BF16 | 965.09 GB | 54.28 GB | 1,019.37 GB |
+  | FlashInfer FP8 on Hopper and RTX PRO 6000 | 503.95 GB | 54.28 GB | 558.23 GB |
+  | FlashInfer FP8 on B200 and B300 | 501.23 GB | 54.28 GB | 555.51 GB |
+  | Online MXFP8 | 515.73 GB | 54.28 GB | 570.01 GB |
+  | CUDA NVFP4 | 298.29 GB | 54.28 GB | 352.58 GB |
+
+  All variants load the same BF16 checkpoint. Only the routed experts
+  change precision. The estimates include the 62 retained Qwen layers,
+  vision tower, Wan VAE, EAR VAE and Turbo decoder. FlashInfer uses
+  FP8 scales per projection on B200 and B300 and per output row on
+  Hopper and RTX PRO 6000. MXFP8 shares a scale across 32 weights.
+  NVFP4 packs two values per byte and shares a scale across 16 weights.
+
+  ### Other hardware profiles
+
+  | Hardware | Devices | Ulysses / text TP / VPP | Placement |
+  | --- | ---: | --- | --- |
+  | GB200 NVL4, GB300 NVL4, RTX Pro 5000 4x, RTX Pro 6000 4x | 4 | 4 / 4 / 4 | DLO |
+  | RTX Pro 6000 2x | 2 | 2 / 2 / 2 | DLO, start with a short clip |
+  | MI300X | 8 | 8 / 8 / 8 | DLO |
+  | MI325X, MI350X, MI355X | 8 | 8 / 8 / 8 | Resident BF16 |
+  | Ascend 950PR 8x | 8 | 8 / 8 / 8 | DLO, unpinned staging |
+
+  The hardware selector sets the launch flags. An eight-device resident
+  BF16 setup needs roughly 200 GB per device for weights and working space.
+  With four devices, each holds twice as many routed experts, so even
+  GB300 NVL4 starts with DLO.
+
+  The DLO profiles in this table stream all 40 layers and disable weight AllGather.
+  Reserve host memory for checkpoint pages, prefetch buffers and codecs.
+  Test your target clip length before deployment. Activations can still
+  exhaust device memory, and the server does not retry automatically.
+
+  Use a compatible ROCm build on AMD and HCCL with torch-npu on Ascend.
+  CUDA kernel timings apply only to NVIDIA profiles.
+
+  ### Intel XPU · 8 × GPU D-series
+
+  Use vLLM 0.35.0 with the XPU backend. The [Intel XPU guide](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-XPU.md)
+  lists the tested dependencies and the ten-second D05 request. Only
+  **Text** has been validated on XPU. The other six request modes are
+  available as examples.
+
+  Both launches use the original BF16 checkpoint, the Xe3P fused gate/up
+  kernel in `vllm-xpu-kernels` and a single card for text encoding and VAE
+  decoding. Choose one launch and restart the server to change precision.
+
+  **Online MXFP8** quantizes the routed expert weights on load and their
+  activations at runtime. Ring 2 requires DeepSymm. Keep DiT offload off.
+
+  ```bash
+  MODEL_PATH=/models/MAGI-2
+  CCL_SYCL_CCL_BARRIER=1 VLLM_OMNI_DLO_DP_WAVE_TIMEOUT=7200 \
+  vllm serve "$MODEL_PATH" --omni --model-class-name Magi2BasePipeline \
+    --host 127.0.0.1 --port 8000 --num-gpus 8 \
+    --tensor-parallel-size 1 --ulysses-degree 4 --ring-degree 2 \
+    --text-encoder-tp-size 1 --vae-patch-parallel-size 1 \
+    --diffusion-quantization-config '{"transformer":{"method":"mxfp8"}}' \
+    --dtype bfloat16 --enforce-eager --max-num-seqs 1 \
+    --init-timeout 3600 --stage-init-timeout 3500
+  ```
+
+  The oneCCL barrier prevents hangs on the tested build. The worker
+  timeout also applies without offload. If DeepSymm is unavailable,
+  replace `--ulysses-degree 4 --ring-degree 2` with
+  `--ulysses-degree 8 --ulysses-a2a-backend auto`.
+
+  **BF16 with distributed layerwise offload**
+
+  Use Ulysses 8 with no Ring or MXFP8. Each worker keeps 24 of 40 DiT
+  layers on its card and streams the other 16 from host memory. The pinned
+  checkpoint cache uses 48 GiB per worker (384 GiB across eight workers).
+  Reserve additional host memory for weights and staging buffers.
+
+  ```bash
+  MODEL_PATH=/models/MAGI-2
+  CCL_SYCL_CCL_BARRIER=1 VLLM_OMNI_DLO_DP_WAVE_TIMEOUT=7200 \
+  vllm serve "$MODEL_PATH" --omni --model-class-name Magi2BasePipeline \
+    --host 127.0.0.1 --port 8000 --num-gpus 8 \
+    --tensor-parallel-size 1 --ulysses-degree 8 --ulysses-a2a-backend auto \
+    --text-encoder-tp-size 1 --vae-patch-parallel-size 1 \
+    --enable-distributed-layerwise-offload --dlo-no-use-allgather --dlo-resident-layers 24 \
+    --custom-pipeline-args '{"magi2_dlo_cache_gib":48}' \
+    --dtype bfloat16 --enforce-eager --max-num-seqs 1 \
+    --init-timeout 3600 --stage-init-timeout 3500
+  ```
+
+  [PR #22](https://github.com/Inferact/vllm-omni-sm2/pull/22) reports the
+  following results for D05 at 1280×720, 25 fps, 16 steps and seed 42.
+  Both runs produced 250 H.264 frames with stereo AAC.
+
+  | Routed experts | Sequence parallelism | Weight placement | Peak on busiest card |
+  | --- | --- | --- | ---: |
+  | Online MXFP8 | Ulysses 4 × Ring 2 | No DiT offload | 139 GiB |
+  | BF16 | Ulysses 8 | 24 resident layers, 16 streamed, 48 GiB pinned cache per worker | 127 GiB |
+
+  The two outputs had 30.4 dB average video PSNR and 0.99 audio correlation.
+  Their layouts differ, so this comparison includes more than quantization.
+  Repeated MXFP8 requests can produce different pixels with the same seed. Eight-way tiled decoding failed on some
+  requests with the tested oneCCL build.
+
+  ### B300 memory and decoding
+
+  Each of eight workers owns two complete expert heads, about 108 GiB of
+  routed weights. Replicated parameters bring the DiT weight estimate to
+  142.81 GiB per GPU. Text TP shards the language projections and gathers
+  one projection at a time before multiplication. This preserves the
+  unsharded multiplication shape.
+
+  If all CUDA workers have at least 200 GiB of total memory, the default
+  policy retains the encoder and codecs after use. The Turbo decoder can
+  switch to local execution when decoding begins. Check the effective
+  layout during the request. Audio decoding runs on the output rank.
+
+  ### Four B300 GPUs with host offload
+
+  With four workers, each owns four expert heads. The DiT alone would occupy
+  about 250.81 GiB per GPU if fully resident. Start with zero resident
+  layers and stream the 40 layers. Each rank owns different experts, so
+  disable DLO AllGather. Check host RAM and transfer capacity before loading.
+
+  ```bash
+  vllm serve /models/MAGI-2 --omni \
+    --model-class-name Magi2BasePipeline \
+    --num-gpus 4 \
+    --tensor-parallel-size 1 \
+    --text-encoder-tp-size 4 \
+    --ulysses-degree 4 \
+    --ulysses-a2a-backend auto \
+    --vae-patch-parallel-size 4 \
+    --vae-parallel-mode tile \
+    --vae-use-tiling \
+    --enable-distributed-layerwise-offload \
+    --dlo-no-use-allgather \
+    --dlo-resident-layers 0 \
+    --dtype bfloat16 \
+    --enforce-eager \
+    --max-num-seqs 1 \
+    --host 127.0.0.1 \
+    --port 8000
+  ```
+
+  ## Output dimensions and timing
+
+  Select a native size with the `size` form field. Alternatively, send
+  `resolution` and `aspect_ratio` inside `extra_params`. If you specify both,
+  make sure they describe the same canvas. The defaults are 1280×720,
+  25 fps and a ten-second target. The HTTP examples use integer seconds.
+
+  | Aspect ratio | 540p (width × height) | 720p (width × height) |
+  | --- | --- | --- |
+  | 16:9 | 896×512 | 1280×720 |
+  | 9:16 | 512×896 | 720×1280 |
+  | 4:3 | 832×624 | 1120×832 |
+  | 3:4 | 624×832 | 832×1120 |
+  | 1:1 | 720×720 | 960×960 |
+  | 21:9 | 1120×480 | 1472×640 |
+
+  The target duration is positive, up to 30 seconds by default. The video
+  codec decodes one frame plus groups of four. At 25 fps the last decoded
+  frame is repeated once. At 12.5 fps there is no extra frame.
+
+  | Target seconds | Frames at 25 fps | Frames at 12.5 fps |
+  | ---: | ---: | ---: |
+  | 3 | 78 | 41 |
+  | 4 | 102 | 53 |
+  | 5 | 126 | 65 |
+  | 10 | 250 | 125 |
+  | 15 | 378 | 189 |
+  | 30 | 750 | 377 |
+
+  At 25 fps, a four-second request produces 102 frames (4.08 seconds).
+  For an audio mask, use `ceil(frames / fps × 44100 / 1024)` entries.
+  Each entry covers 1,024 samples per channel.
+
+  At 1280×720 and 25 fps, a ten-second request has 63 × 45 × 80 = 226,800
+  target video tokens and 431 audio tokens, plus text and reference tokens.
+  Shorter clips and smaller frames reduce the attention workload.
+
+  ## Prepare example files
+
+  Skip this step for a plain text prompt. For other modes, use your own
+  files or run the commands below from the repository root. Stay in the
+  new working directory. For edits, also create the masks in **Local editing
+  requirements**. For media or edit benchmarks, define the helpers in
+  **Measure serving performance** in the same shell.
+
+  ```bash
+  export OMNI_ROOT="$PWD"
+  git lfs pull --include="tests/e2e/accuracy/magi2/videos/D0[12].mp4"
+  samples="$PWD/tests/e2e/accuracy/magi2"
+  work=$(mktemp -d) && cd "$work" || exit 1
+  cp "$samples/inputs/sample_enhanced_t2v.json" caption.json
+  cp "$samples/inputs/sample_000.jpeg" first.jpeg
+  cp "$samples/inputs/sample_001.jpeg" style.jpeg
+  ffmpeg -nostdin -v error -i "$samples/videos/D01.mp4" -t 4.08 -c:v libx264 -c:a aac clip.mp4
+  ffmpeg -nostdin -v error -i "$samples/videos/D02.mp4" -t 4.08 -c:v libx264 -c:a aac second.mp4
+  ffmpeg -nostdin -v error -i "$samples/videos/D01.mp4" -t 4.1 -vn -ar 44100 -ac 2 ambience.wav
+  ffmpeg -nostdin -v error -i "$samples/videos/D02.mp4" -t 4.1 -vn -ar 44100 -ac 2 sound.wav
+  ```
+
+  ## Submit a request
+
+  Run one request at a time in Bash with curl 7.76+, jq and FFmpeg.
+  Each `POST /v1/videos` command prints the job ID and saves the response
+  to `<mode>.job.json`. Keep this file until you download the MP4. Rename
+  it before running the same example again to avoid overwriting the ID.
+
+  ```bash
+  curl -sS -X POST http://localhost:8000/v1/videos \
+    --noproxy localhost --fail-with-body \
+    -F 'prompt=Wind moves the branches in a blue forest. Leaves rustle and a bird calls.' \
+    -F 'seconds=4' \
+    -F 'size=1280x720' \
+    -F 'fps=25' \
+    -F 'num_inference_steps=16' \
+    -F 'seed=42' \
+    -o t2va.job.json &&
+  jq -er '.id' t2va.job.json
+  ```
+
+  ### Poll and download
+
+  The POST request returns before generation finishes. Pass the job file to
+  `magi2_download`. For the text example, use `t2va.job.json`. You can resume
+  polling while the same server is running. When the job completes, the
+  helper prints the server time and downloads `<job-id>.mp4`.
+
+  ```bash
+  magi2_download() {
+    local url=http://localhost:8000/v1/videos id job
+    id=$(jq -er '.id' "$1") || return 1
+    while true; do
+      job=$(curl -sS --noproxy localhost --fail-with-body "$url/$id") || {
+        printf '%s\n' "$job" >&2
+        return 1
+      }
+      case $(jq -r '.status' <<< "$job") in
+        queued|in_progress) sleep 5 ;;
+        completed)
+          jq '{id, inference_time_s, num_frames, fps}' <<< "$job"
+          curl -fsS --noproxy localhost "$url/$id/content" -o "$id.mp4"
+          return ;;
+        *) printf '%s\n' "$job" >&2; return 1 ;;
+      esac
+    done
+  }
+  magi2_download t2va.job.json
+  ```
+
+  ### Check the output
+
+  Use the job file you passed to `magi2_download`. For the
+  four-second examples, expect 102 frames at 25 fps (4.08 seconds),
+  1280×720 video and 44.1 kHz stereo audio.
+
+  ```bash
+  id=$(jq -er '.id' t2va.job.json) &&
+  ffprobe -v error -count_frames \
+    -show_entries stream=codec_name,width,height,r_frame_rate,nb_read_frames,sample_rate,channels \
+    -of json "$id.mp4"
+  ```
+
+  ## Reference order
+
+  Use one nonempty prompt per job. File limits apply to each item.
+  The URL column gives the default download limit for the corresponding
+  URL field. The multipart column applies to repeated `input_references`.
+
+  | Input | Count and duration | Upload / file | URL / file | Handling |
+  | --- | --- | ---: | ---: | --- |
+  | Prompt | 1 required, up to 16,384 text tokens | Text field | — | Plain text or a structured caption. Visual tokens are separate. |
+  | First frame | 0 or 1 image | 30 MiB | 256 MiB | JPEG, PNG or WebP. A single image without a group or other media locks the opening by default. |
+  | Reference images | Up to 50, plus the optional first frame | 30 MiB | 256 MiB | JPEG, PNG or WebP. Set `first_frame` to `false` for one ordinary reference. |
+  | Reference videos | Up to 10, 2–30 s each, 60 s total | 50 MiB | 256 MiB | MP4 or MOV. Use the picture alone, the original soundtrack or a separate track. |
+  | Standalone audio | Up to 10 clips, 2–30 s each, 60 s total | 15 MiB | 25 MiB | WAV or MP3. Each independent sound occupies a prompt slot. |
+  | Video soundtracks | 0 or 1 per video, up to 10 | 15 MiB external | 25 MiB external | An embedded track needs no extra upload. Paired tracks do not count as standalone audio. |
+
+  **At most 12 files per mixed upload.** Count the first frame and each
+  separately uploaded file. One opening image, eight reference images,
+  two videos with their own soundtracks and one WAV fill all 12 slots.
+  Use the lower applicable limit. URL limits are configurable. Editing
+  sources and masks use separate fields.
+
+  ### Match files to prompt references
+
+  Index images, videos and audio clips separately, starting at 0. Use each
+  input exactly once. The order of `reference_groups` determines the prompt
+  labels (`ref_1`, `ref_2`, and so on). A locked first frame uses an image
+  index. Leave it out of `reference_groups`.
+
+  If you omit `reference_groups`, MAGI-2 lists the remaining images first,
+  then videos with their embedded audio (if present), then standalone audio
+  clips. The model cannot lock the last frame.
+
+  | Requested role | Field or group entry | Prompt slot |
+  | --- | --- | --- |
+  | Lock the opening | `"first_frame":0` | None |
+  | Second image as a reference | `{"image":1}` | One |
+  | Video without sound | `{"video":0}` | One |
+  | Video with its own track | `{"video":0,"audio":"track"}` | One, even if the clip is silent |
+  | Video with external audio | `{"video":0,"audio":0}` | One shared slot |
+  | Independent audio | `{"audio":0}` | One additional slot |
+
+  ## Local editing requirements
+
+  Upload `source_video`, `source_audio`, or both with at least one UTF-8
+  JSON mask (up to 8 MiB per mask). A value of `0` protects the aligned
+  source, `1` regenerates from noise, and intermediate values allow partial
+  denoising. Omitting a mask generates that stream normally.
+
+  To preserve audio, set `audio_noise_mask` to zero and supply either a
+  video with a soundtrack or a separate `source_audio` file. Leave the first
+  frame unlocked when preserving video. Mask protection applies before
+  lossy MP4 encoding.
+
+  Create the example masks once in the directory containing the media.
+  A 2D mask repeats over time. A 3D mask can specify one slice per frame.
+  For `edit_region`, use `[left, top, width, height]` in canvas pixels and
+  a mask relative to the crop. Optional `alpha` controls compositing
+  independently of the noise strength.
+
+  The same audio mask applies to both channels. The interval example uses
+  `ceil(102 / 25 * 44100 / 1024) = 176` entries. Recalculate the length if
+  you change the duration or frame rate. See [mask shapes and alignment](https://github.com/Inferact/vllm-omni-sm2/blob/main/docs/serving/videos_api.md#magi-2-local-editing-experimental).
+
+  ```bash
+  printf '%s\n' '0' > keep.json
+  printf '%s\n' '[[0,1],[0,0]]' > quadrant.json
+  printf '%s\n' '{"noise":1,"alpha":[[0,0,0],[0,1,0],[0,0,0]]}' > region.json
+  jq -cn '[range(102) | [[if . >= 25 and . < 77 then 1 else 0 end]]]' > frames.json
+  jq -cn '[range(176) | if . >= 44 and . < 88 then 1 else 0 end]' > hops.json
+  ```
+
+  ## Work through a mixed request
+
+  The four uploads below give you three prompt references. `first.jpeg`
+  locks the opening frame, so `style.jpeg` is `ref_1`. You can ask the
+  model to match that image in the final shot.
+
+  | Upload | Index within its type | Role |
+  | --- | ---: | --- |
+  | `first.jpeg` | image 0 | Locked opening frame |
+  | `style.jpeg` | image 1 | `ref_1` for color and appearance |
+  | `clip.mp4` | video 0 | `ref_2` for motion and its embedded track |
+  | `sound.wav` | audio 0 | `ref_3` for independent sound |
+
+  ```bash
+  curl -sS -X POST http://localhost:8000/v1/videos \
+    --noproxy localhost --fail-with-body \
+    -F 'prompt=Start in the forest. Use the colors of ref_1, motion of ref_2 and sound of ref_3.' \
+    -F 'seconds=4' \
+    -F 'size=1280x720' \
+    -F 'fps=25' \
+    -F 'num_inference_steps=16' \
+    -F 'seed=42' \
+    -F 'input_references=@first.jpeg' \
+    -F 'input_references=@style.jpeg' \
+    -F 'input_references=@clip.mp4' \
+    -F 'input_references=@sound.wav' \
+    -F 'extra_params={"first_frame":0,"reference_groups":[{"image":1},{"video":0,"audio":"track"},{"audio":0}]}' \
+    -o first_mixed.job.json &&
+  jq -er '.id' first_mixed.job.json
+  ```
+
+  To ignore the video's soundtrack but keep `sound.wav` as `ref_3`, use
+  `{"video":0}` for the second group.
+
+  To pair the video and audio as `ref_2`, delete the standalone `{"audio":0}`
+  group and change the prompt to refer only to `ref_1` and `ref_2`.
+
+  | Sound for `ref_2` | Second group | Upload `sound.wav`? |
+  | --- | --- | --- |
+  | Embedded soundtrack | `{"video":0,"audio":"track"}` | No |
+  | External track | `{"video":0,"audio":0}` | Yes |
+
+  ## Local editing examples
+
+  ### Replace a small area and keep the soundtrack
+
+  Use a mask relative to the **crop**. In this example the rectangle
+  starts at (704, 64), measures 416×560 pixels and remains fixed throughout
+  the clip. The model denoises the whole crop. The center cell of the
+  alpha matte controls where the new RGB is composited. A four-pixel
+  feather softens the inner edge. The zero audio mask keeps the source track.
+
+  ```bash
+  curl -sS -X POST http://localhost:8000/v1/videos \
+    --noproxy localhost --fail-with-body \
+    -F 'prompt=A red paper lantern hangs among the branches, glowing softly.' \
+    -F 'seconds=4' \
+    -F 'size=1280x720' \
+    -F 'fps=25' \
+    -F 'num_inference_steps=16' \
+    -F 'seed=42' \
+    -F 'source_video=@clip.mp4;type=video/mp4' \
+    -F 'video_noise_mask=@region.json;type=application/json' \
+    -F 'audio_noise_mask=@keep.json;type=application/json' \
+    -F 'extra_params={"edit_region":[704,64,416,560],"edit_feather_px":4}' \
+    -o edit_region.job.json &&
+  jq -er '.id' edit_region.job.json
+  ```
+
+  ### Replace one second of audio while preserving frames
+
+  Use the full source video and an external stereo file. The frame mask is
+  zero. Audio hops 44–87 cover roughly 1.02–2.04 seconds of the aligned
+  waveform. Use an input file long enough to cover the requested interval.
+  The same mask controls both channels.
+
+  ```bash
+  curl -sS -X POST http://localhost:8000/v1/videos \
+    --noproxy localhost --fail-with-body \
+    -F 'prompt=A bird calls once above the quiet wind about one second into the shot.' \
+    -F 'seconds=4' \
+    -F 'size=1280x720' \
+    -F 'fps=25' \
+    -F 'num_inference_steps=16' \
+    -F 'seed=42' \
+    -F 'source_video=@clip.mp4;type=video/mp4' \
+    -F 'source_audio=@sound.wav;type=audio/wav' \
+    -F 'video_noise_mask=@keep.json;type=application/json' \
+    -F 'audio_noise_mask=@hops.json;type=application/json' \
+    -o edit_audio.job.json &&
+  jq -er '.id' edit_audio.job.json
+  ```
+
+  ### Change the middle of a video
+
+  `frames.json` protects the first 25 and last 25 frames of the 102-frame
+  example. It regenerates frames 25 through 76 and preserves the audio.
+  For a moving subject, supply a different spatial mask per frame.
+  A zero-noise pixel stays protected even where alpha is positive.
+
+  ```bash
+  curl -sS -X POST http://localhost:8000/v1/videos \
+    --noproxy localhost --fail-with-body \
+    -F 'prompt=The wind shakes the trees, then the forest grows still again.' \
+    -F 'seconds=4' \
+    -F 'size=1280x720' \
+    -F 'fps=25' \
+    -F 'num_inference_steps=16' \
+    -F 'seed=42' \
+    -F 'source_video=@clip.mp4;type=video/mp4' \
+    -F 'video_noise_mask=@frames.json;type=application/json' \
+    -F 'audio_noise_mask=@keep.json;type=application/json' \
+    -o edit_time.job.json &&
+  jq -er '.id' edit_time.job.json
+  ```
+
+  Check the aligned source when judging a masked edit. The server samples
+  at the output fps, scales and center-crops the source, then repeats the
+  last frame if needed. JPEG, H.264 and AAC can change bytes after restoration.
+  The model is generative, so a caption alone cannot guarantee that a
+  particular object appears inside the mask.
+
+  ## Scheduling and cancellation
+
+  The default scheduler completes a request in one invocation. Add
+  `--step-execution` to return control between denoising steps and keep
+  `--max-num-seqs 1`. In both modes a cancellation waits for the current
+  safe boundary. A running encode, step or decode may finish first.
+
+  To cancel the region edit before it completes, use its saved ID.
+
+  ```bash
+  id=$(jq -er '.id' edit_region.job.json) &&
+  curl -sS --noproxy localhost --fail-with-body -X DELETE "http://localhost:8000/v1/videos/$id"
+  ```
+
+  An HTTP 404 after deletion confirms the job was removed from the API.
+  Inspect worker logs to confirm execution stopped. Submitting another
+  request is a separate check that the service recovered.
+
+  ## Offline generation
+
+  Stop the server before reusing the same eight GPUs. Run from the checkout
+  with the prepared input directory in `media`. These examples use the
+  offline defaults for text encoding and video decoding. The sample
+  `caption.json` spans ten seconds. For the five-second text example,
+  replace it with a [matching caption](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-B300.md#write-the-prompt-with-the-official-harness).
+
+  ```bash
+  media="$PWD"
+  cd "$OMNI_ROOT" || exit 1
+  python3 examples/offline_inference/text_to_video/text_to_video.py \
+    --model /models/MAGI-2 \
+    --model-class-name Magi2BasePipeline \
+    --prompt "$(cat "$media/caption.json")" \
+    --ulysses-degree 8 --enforce-eager --seed 42 \
+    --extra-body '{"seconds":5}' \
+    --output "$media/text.mp4"
+
+  python3 examples/offline_inference/image_to_video/image_to_video.py \
+    --model /models/MAGI-2 \
+    --model-class-name Magi2BasePipeline \
+    --image "$media/first.jpeg" \
+    --prompt 'The camera moves through the trees. Wind stirs the leaves.' \
+    --ulysses-degree 8 --enforce-eager --seed 42 --fps 12.5 \
+    --extra-body '{"seconds":5,"resolution":"540p"}' \
+    --output "$media/first-frame.mp4"
+  ```
+
+  The first request yields 126 frames at 1280×720. The second yields 65
+  frames at 896×512. Both carry 44.1 kHz stereo audio.
+
+  ## Parallelism and memory
+
+  ### Denoising one request
+
+  | Layout | Settings on eight workers | Trade-off |
+  | --- | --- | --- |
+  | U8 | `--ulysses-degree 8` | Divide tokens, exchange heads and attend over the full sequence. |
+  | TP2 × U4 | `--tensor-parallel-size 2 --ulysses-degree 4` | Shard projection weights in addition to token rows. |
+  | U4 × Ring2 | `--ulysses-degree 4 --ring-degree 2` | Circulate KV blocks and merge partial attention. |
+  | U4 × AllGather-KV2 | `--ulysses-degree 4 --allgather-degree 2` | Gather all KV rows at a higher buffer cost. |
+  | Advanced Ulysses | `--ulysses-mode advanced_uaa` | Pad head groups for otherwise uneven layouts. U8 divides the attention heads evenly. |
+
+  The sequence parallel degree is `Ulysses × Ring × AllGather-KV`.
+  Multiply it by DiT TP to get the worker count. At most
+  one of `--ring-degree` and `--allgather-degree` can exceed 1. Set a degree
+  to 1 to disable that method. MAGI-2 assigns complete expert heads
+  within the sequence group, so leave the framework's independent
+  expert-parallel switch off.
+
+  On a single NVLink host, `--ulysses-a2a-backend auto` checks peer access
+  and symmetric memory before choosing the copy engine, falling back to
+  NCCL. Communication overlap requires strict Ulysses, a compatible copy
+  engine, and a chunk count that divides the local query heads. Test each
+  optional layout independently before combining features.
+
+  ### Encoding several references
+
+  Reference parallelism splits media slots across groups, and Wan encoder
+  parallelism divides work on a single visual input within a group. The
+  pipeline restores the original reference group order, including paired
+  audio tracks. Both degrees default to 1. Their product must fit within
+  the worker count, and the Wan encoder degree must divide it evenly.
+
+  For four reference groups with two visual encoder ranks each, add this
+  option to the eight-GPU launch. Combine options in one JSON object if
+  the command already has pipeline arguments.
+
+  ```bash
+  --custom-pipeline-args '{"magi2_reference_parallel_size":4,"magi2_vae_encoder_parallel_size":2}'
+  ```
+
+  Measure the full request as well as input preparation. Parallel encoding
+  affects conditioning time, while denoising and output encoding can
+  dominate the total.
+
+  ### Precision and optional features
+
+  | Feature | Guidance |
+  | --- | --- |
+  | Reference arithmetic | Start CUDA workers with `--fa-deterministic` for the FA2 comparison. Check logs for fallbacks. The audio path also needs a compatible FlashAttention 2.x installation. |
+  | Dense FA4 | The default on supported B300 installations. A fixed seed does not remove differences in floating-point reduction order. |
+  | BF16 on Intel XPU | Use Ulysses 8 with 24 resident layers and no Ring. This profile uses DLO. |
+  | Online MXFP8 on Intel XPU | Quantize routed expert weights and activations at load and execution time, respectively. Keep DiT offload disabled. |
+  | CUDA expert quantization | The `moe` options select FlashInfer W8A8 or W4A4 for routed experts. |
+  | Cache-DiT and sparse attention | Both can change outputs. Leave them off for exact comparisons. |
+  | HSDP | With sequence parallelism, shard dense weights and keep expert banks local. Avoid offload in this configuration. |
+  | Merged LoRA | Use resident BF16 dense projections. Routed experts, quantization, HSDP and offload have separate constraints. |
+
+  ## Measure serving performance
+
+  Run Bench in the prepared media directory with `OMNI_ROOT` set to the
+  checkout root. Replace `/models/MAGI-2` with the served path. The standard
+  diffusion benchmark runs one warmup and three serial measurements through
+  `/v1/videos`. Its latency includes polling and downloading the MP4.
+
+  For the reference presets, install pandas alongside aiohttp, NumPy,
+  Pillow, requests and tqdm. Define this Bash helper once. It builds one
+  local JSONL row for `--dataset custom` using the API's image, video and
+  audio reference fields. Each field holds an ordered list of inline data
+  URLs. This encoding adds transfer overhead compared with the multipart
+  cURL example. The temporary JSONL contains the media. Remove it after use.
+
+  ```bash
+  magi2_case() {
+    python3 - "$@" <<'PY'
+  import base64
+  import json
+  import mimetypes
+  import sys
+  import tempfile
+  from pathlib import Path
+
+  references = {}
+  for path in map(Path, sys.argv[2:]):
+      mime, _ = mimetypes.guess_type(path.name)
+      kind = mime.split("/")[0]
+      data = base64.b64encode(path.read_bytes()).decode("ascii")
+      item = {kind + "_url": f"data:{mime};base64,{data}"}
+      references.setdefault(kind + "_reference", []).append(item)
+
+  row = {"prompt": sys.argv[1]}
+  row.update({name: json.dumps(items) for name, items in references.items()})
+  with tempfile.NamedTemporaryFile(mode="w", dir=".", suffix=".jsonl", delete=False) as dataset:
+      print(json.dumps(row), file=dataset)
+      print(dataset.name)
+  PY
+  }
+  ```
+
+  For example, measure a video-only reference with `clip.mp4`.
+
+  ```bash
+  python3 "${OMNI_ROOT:-.}/benchmarks/diffusion/diffusion_benchmark_serving.py" \
+    --model /models/MAGI-2 \
+    --host localhost \
+    --port 8000 \
+    --endpoint /v1/videos \
+    --dataset custom \
+    --dataset-path "$(magi2_case 'Follow the camera movement of ref_1 through a snowy park. Add soft wind.' clip.mp4)" \
+    --task v2v \
+    --num-prompts 3 \
+    --max-concurrency 1 \
+    --warmup-requests 1 \
+    --warmup-concurrency 1 \
+    --warmup-num-inference-steps 16 \
+    --seed 42 \
+    --video-job-timeout 7200 \
+    --width 1280 \
+    --height 720 \
+    --num-inference-steps 16 \
+    --extra-body '{"seconds":4,"fps":25,"num_frames":102,"extra_params":"{\"first_frame\":false,\"reference_groups\":[{\"video\":0}]}"}'
+  ```
+
+  ### Timing masked edits
+
+  The standard benchmark cannot upload edit sources and JSON masks as file
+  parts. Define `magi2_download` from the polling example and the helper
+  below in the same Bash shell. **Bench** runs one warmup followed by
+  three edits, saving each result.
+
+  Compare `inference_time_s` across trials 1–3. This server time includes MP4
+  encoding and storage but excludes client polling and download.
+
+  ```bash
+  magi2_bench_edit() {
+    local mode=$1 trial receipt
+    shift
+    for trial in warmup 1 2 3; do
+      receipt="$mode.$trial.job.json"
+      printf 'Trial %s\n' "$trial"
+      curl -sS -X POST http://localhost:8000/v1/videos \
+        --noproxy localhost --fail-with-body \
+        "$@" \
+        -o "$receipt" || return 1
+      magi2_download "$receipt" || return 1
+    done
+  }
+  ```
+
+  ## Check your outputs
+
+  Use the [three fixed examples](https://github.com/Inferact/vllm-omni-sm2/blob/main/tests/e2e/accuracy/magi2/README.md)
+  to compare against the saved videos. D01 and D02 include their required
+  opening images. D05 uses a structured caption and no media. Use the same
+  checkpoint, seed, prompts, 16-step schedule, geometry, codecs and attention
+  backend.
+
+  MP4 equality checks only the final encoded artifact. To diagnose drift,
+  compare conditioning tensors and initial noise before checking final
+  latents. Compare RGB and PCM outputs before encoding when testing decoder
+  behavior. Ascend and CUDA use different kernels, so CUDA results do not
+  establish NPU parity.
+
+  ## Troubleshooting
+
+  | Symptom | First check |
+  | --- | --- |
+  | Server cannot find components | Verify the five checkpoint subdirectories and every symlink target on every worker. |
+  | A job returns an ID but no playable video | Poll its status, inspect the failure response and download `/content` only after completion. |
+  | Repeated or unused inputs | Count per-modality indices from zero, then number prompt references by group starting at one. |
+  | An image becomes the first frame unexpectedly | Set `first_frame` to `false` and provide an image group. |
+  | A local edit changes sound | Provide a zero audio mask and a source with a usable audio track. |
+  | A clip has unexpected length | Compute the frame count from the target duration and native fps, then derive the mask length from the output. |
+  | GPU runs out of memory | Check canvas size, reference lengths, effective tiling and resident components. Consider DLO when device capacity is limited. |
+  | The first XPU request fails in the fused MoE kernel | Check that `vllm-xpu-kernels` includes Xe3P fused gate/up support. The tested build was `f1b5315e9`. |
+  | A Bench helper is missing | Define the helpers in Measure serving performance in the current Bash shell. |
+
+  ## References
+
+  - [Official MAGI-2 weights](https://huggingface.co/sand-ai/MAGI-2)
+  - [CUDA setup and compatible variants](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-CUDA.md)
+  - [B300 guide](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-B300.md)
+  - [Intel XPU guide](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-XPU.md)
+  - [950DT guide](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-NPU-950DT.md)
+  - [Ascend 910B (64 GB) guide](https://github.com/Inferact/vllm-omni-sm2/blob/main/recipes/SandAI/MAGI-2-NPU-910B.md)
+  - [Saved examples](https://github.com/Inferact/vllm-omni-sm2/blob/main/tests/e2e/accuracy/magi2/README.md)
+  - [Diffusion benchmark usage](https://github.com/Inferact/vllm-omni-sm2/blob/main/benchmarks/diffusion/README.md)

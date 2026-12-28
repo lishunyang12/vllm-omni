@@ -113,6 +113,9 @@ EXCLUDED_MODELS = [
     # The 270+ GiB multimodal checkpoint needs 4/8-way native sequence/head
     # parallel execution; covered by focused native contract and GPU tests.
     "Magi2Pipeline",
+    # The released MAGI-2 is a ~900 GB checkpoint that needs eight-way
+    # sequence parallelism; covered by tests/diffusion/models/magi2/test_magi2_base_*.
+    "Magi2BasePipeline",
     # Native checkpoint (no Diffusers layout) loaded from three Hub repos; covered by
     # tests/diffusion/models/kyutai_aura and the reference parity run in the recipe.
     "KyutaiAuraPipeline",
