@@ -494,15 +494,16 @@ guide: |
 
   ## Prerequisites
 
-  - Use the install panel to download all five components. The transformer goes in
-    `base/` and the video decoder in `turbo_vae/`. Check the
-    [directory layout](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/README.md#prepare-the-checkpoint)
-    before starting the server with `/models/MAGI-2`.
+  - Download all five components using the install panel. Check the
+    [checkpoint layout](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/README.md#prepare-the-checkpoint)
+    and start the server with the parent directory `/models/MAGI-2`.
   - For NVIDIA GPUs, use `vllm/vllm-omni:magi-2` or follow the
-    [source installation](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#install-from-source).
-  - FlashInfer requires CuTe DSL and the `multi_head_latent_moe` API.
-    Eight workers can stage about 864 GiB of BF16 expert weights in host RAM
-    before packing. Allow additional room for buffers and offload.
+    [source installation guide](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#install-from-source).
+  - FlashInfer configurations require CuTe DSL, the `multi_head_latent_moe`
+    API and `--enforce-eager`. During initialization, each worker stages
+    about 108 GiB of BF16 expert weights in host RAM before packing
+    (864 GiB across eight workers). Allow additional memory for buffers
+    and layer offloading.
 
   ## Client usage
 
