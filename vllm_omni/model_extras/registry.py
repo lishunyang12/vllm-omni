@@ -78,8 +78,8 @@ from vllm_omni.model_extras.magi2 import (
     MAGI2_EXTRA_OUTPUT_PARAMS,
     MAGI2_VIDEO_EXTRA_BODY_PARAMS,
     MAGI2_VIDEO_EXTRA_OUTPUT_PARAMS,
+    get_magi2_request_video_generation_defaults,
     get_magi2_video_generation_defaults,
-    get_magi2_video_video_generation_defaults,
     magi2_preserves_reference_image_size,
 )
 from vllm_omni.model_extras.mammothmodal2_preview import (
@@ -300,7 +300,7 @@ _EXTRA_SPECS: dict[str, dict[str, Any]] = {
     "Magi2VideoPipeline": {
         "extra_body_params": MAGI2_VIDEO_EXTRA_BODY_PARAMS,
         "extra_output_params": MAGI2_VIDEO_EXTRA_OUTPUT_PARAMS,
-        "request_video_generation_defaults_builder": get_magi2_video_video_generation_defaults,
+        "request_video_generation_defaults_builder": get_magi2_request_video_generation_defaults,
         "reference_image_size_resolver": magi2_preserves_reference_image_size,
     },
     "HyNomasPipeline": {

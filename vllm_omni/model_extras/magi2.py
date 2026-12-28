@@ -96,7 +96,7 @@ def _number(extra: Mapping[str, Any], request: Mapping[str, Any], name: str, *al
     return result
 
 
-def get_magi2_video_video_generation_defaults(
+def get_magi2_request_video_generation_defaults(
     extra_body: Mapping[str, Any] | None = None,
     *,
     request_params: Mapping[str, Any] | None = None,
