@@ -88,8 +88,7 @@ respectively. Set `fps` independently of resolution.
 
 ## Reference inputs
 
-For the [benchmark](../../../tests/dfx/perf/scripts/run_magi2_benchmark.py),
-put these five files in the same directory.
+For the mixed-reference benchmark, put these five files in the same directory.
 
 | Files | Source |
 | --- | --- |
