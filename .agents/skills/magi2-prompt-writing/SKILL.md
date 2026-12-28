@@ -1,6 +1,6 @@
 ---
 name: magi2-prompt-writing
-description: Rewrite a free-form prompt into the structured caption the released MAGI-2 model (Magi2BasePipeline, sand-ai/MAGI-2) was trained on, using SandAI's official prompt-enhancement templates. Use before generating MAGI-2 video from a short or plain-language prompt, for text-to-video and for image-to-video from a first frame, or when checking an existing MAGI-2 caption.
+description: Rewrite a free-form prompt into the structured caption the released MAGI-2 model (sand-ai/MAGI-2) was trained on, using SandAI's official prompt-enhancement templates. Use before generating MAGI-2 video from a short or plain-language prompt, for text-to-video and for image-to-video from a first frame, or when checking an existing MAGI-2 caption.
 metadata:
   compatibility: Portable to any agent that can read local files and, for image-to-video, look at an image. No LLM API key, external service or SandAI runtime is required; the caption check needs Python with the jsonschema and regex packages, both installed with vLLM. agents/openai.yaml only adds optional ChatGPT/Codex UI metadata.
 ---
