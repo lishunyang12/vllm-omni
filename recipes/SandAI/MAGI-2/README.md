@@ -18,11 +18,12 @@ Select **Hardware**, keep the recommended **Variant** and choose **Text**.
 
 ## Prepare the checkpoint
 
-Run these five commands on the host with the Hugging Face CLI. Allow about
-**955 GiB** for the full checkpoint. All expert formats use the same BF16
-weights.
+Install the Hugging Face CLI on the host and download all five components.
+Allow about **955 GiB** for the full checkpoint. All expert formats use
+the same BF16 weights.
 
 ```console
+pip install huggingface_hub
 hf download sand-ai/MAGI-2 --local-dir /models/MAGI-2/base
 hf download sand-ai/MAGI-2-TurboVAED --local-dir /models/MAGI-2/turbo_vae
 hf download Qwen/Qwen3.5-27B --local-dir /models/MAGI-2/text_encoder

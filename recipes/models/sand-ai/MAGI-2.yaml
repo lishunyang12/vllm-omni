@@ -245,6 +245,7 @@ omni:
 dependencies:
   - note: "Download all five components on the host. Allow about 955 GiB of disk space and make /models/MAGI-2 accessible to every worker."
     command: |
+      pip install huggingface_hub
       hf download sand-ai/MAGI-2 --local-dir /models/MAGI-2/base
       hf download sand-ai/MAGI-2-TurboVAED --local-dir /models/MAGI-2/turbo_vae
       hf download Qwen/Qwen3.5-27B --local-dir /models/MAGI-2/text_encoder
@@ -493,7 +494,7 @@ guide: |
 
   ## Prerequisites
 
-  - Run the five commands in the install panel. The transformer goes in
+  - Use the install panel to download all five components. The transformer goes in
     `base/` and the video decoder in `turbo_vae/`. Check the
     [directory layout](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/README.md#prepare-the-checkpoint)
     before starting the server with `/models/MAGI-2`.
