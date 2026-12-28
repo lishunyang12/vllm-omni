@@ -243,9 +243,10 @@ omni:
       benchmark: *job_status
 
 dependencies:
-  - note: "Assemble sand-ai/MAGI-2 and the three companion models in a clean directory visible to every worker. Reserve about 955 GiB of storage."
+  - note: "Download all five components on the host. Allow about 955 GiB of disk space and make /models/MAGI-2 accessible to every worker."
     command: |
-      hf download sand-ai/MAGI-2 --local-dir /models/MAGI-2
+      hf download sand-ai/MAGI-2 --local-dir /models/MAGI-2/base
+      hf download sand-ai/MAGI-2-TurboVAED --local-dir /models/MAGI-2/turbo_vae
       hf download Qwen/Qwen3.5-27B --local-dir /models/MAGI-2/text_encoder
       hf download Wan-AI/Wan2.2-TI2V-5B Wan2.2_VAE.pth --local-dir /models/MAGI-2/vae
       hf download earlab/EAR_VAE pretrained_weight/ear_vae_44k.pyt --local-dir /models/MAGI-2/ear_vae
@@ -492,8 +493,10 @@ guide: |
 
   ## Prerequisites
 
-  - Run the four downloads in the install panel. Reserve 955 GiB for the
-    [checkpoint and companion models](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/README.md#prepare-the-checkpoint).
+  - Run the five commands in the install panel. The transformer goes in
+    `base/` and the video decoder in `turbo_vae/`. Check the
+    [directory layout](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/README.md#prepare-the-checkpoint)
+    before starting the server with `/models/MAGI-2`.
   - For NVIDIA GPUs, use `vllm/vllm-omni:magi-2` or follow the
     [source installation](https://github.com/vllm-project/vllm-omni/blob/main/recipes/SandAI/MAGI-2/MAGI-2-CUDA.md#install-from-source).
   - FlashInfer requires CuTe DSL and the `multi_head_latent_moe` API.

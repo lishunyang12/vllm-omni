@@ -18,26 +18,27 @@ Select **Hardware**, keep the recommended **Variant** and choose **Text**.
 
 ## Prepare the checkpoint
 
-Run these commands once on the host using the Hugging Face CLI (`hf`).
-Allow about **955 GiB of disk space** in a writable directory. All expert
-formats use the same BF16 downloads. Even text-only requests need the
-full directory, including the visual and audio codecs.
+Run these five commands on the host with the Hugging Face CLI. Allow about
+**955 GiB** for the full checkpoint. All expert formats use the same BF16
+weights.
 
 ```console
-hf download sand-ai/MAGI-2 --local-dir /models/MAGI-2
+hf download sand-ai/MAGI-2 --local-dir /models/MAGI-2/base
+hf download sand-ai/MAGI-2-TurboVAED --local-dir /models/MAGI-2/turbo_vae
 hf download Qwen/Qwen3.5-27B --local-dir /models/MAGI-2/text_encoder
 hf download Wan-AI/Wan2.2-TI2V-5B Wan2.2_VAE.pth --local-dir /models/MAGI-2/vae
 hf download earlab/EAR_VAE pretrained_weight/ear_vae_44k.pyt --local-dir /models/MAGI-2/ear_vae
 ```
 
-Check that every worker can read the assembled directory and any symlink
-targets. The server takes the root path `/models/MAGI-2`.
+The transformer repository stores all 41 shards at its root, so download
+it into `base/`. Pass the parent directory `/models/MAGI-2` to the server.
+Every worker needs access to all five directories.
 
-| Directory | Contents |
+| Directory | Required files |
 | --- | --- |
-| `base/` | Transformer shards, weight index and latent statistics |
-| `turbo_vae/` | Turbo decoder configuration and weights |
-| `text_encoder/` | Qwen3.5-27B, processor and tokenizer |
+| `base/` | 41 transformer shards, `model.safetensors.index.json` and `audio_latent_stats.safetensors` |
+| `turbo_vae/` | `config.json` and `model.safetensors` for the Turbo video decoder |
+| `text_encoder/` | Qwen3.5-27B weights, configuration, processor and tokenizer |
 | `vae/` | `Wan2.2_VAE.pth` |
 | `ear_vae/pretrained_weight/` | `ear_vae_44k.pyt` |
 
