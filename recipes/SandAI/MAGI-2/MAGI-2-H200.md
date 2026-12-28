@@ -7,9 +7,10 @@ Hopper runs FP8 directly. MXFP8 adds software scaling overhead.
 
 ## Start a server
 
-Use the [MAGI-2 Docker image](MAGI-2-CUDA.md#run-with-docker) or
-[install from source](MAGI-2-CUDA.md#install-from-source). Run on
-eight matching GPUs. Use the path visible to the serving process.
+On one host with eight matching GPUs, [prepare the checkpoint](README.md#prepare-the-checkpoint)
+and [check the serving environment](MAGI-2-CUDA.md#start-serving).
+Run this command in the [Docker shell](MAGI-2-CUDA.md#run-with-docker)
+or your [source environment](MAGI-2-CUDA.md#install-from-source).
 
 ```bash
 VLLM_WORKER_MULTIPROC_METHOD=spawn VLLM_OMNI_DLO_DP_WAVE_TIMEOUT=1800 \
@@ -34,14 +35,13 @@ and [download the MP4](MAGI-2-requests.md#poll-and-download). Then
 ## Choose attention for your workload
 
 Keep eight layers resident to leave room for references. The
-[four-second examples](MAGI-2-CUDA.md#four-second-serving-measurements)
+[four-second MAGI-2-Dev runs](MAGI-2-CUDA.md#four-second-serving-measurements)
 peaked at 38.52 GiB per GPU with Dense. Sol-Attn brought text generation
 from **62.30 s to 50.73 s** and first-frame generation from 63.06 s to
 58.23 s. Dense was faster for mixed references (99.42 s versus 107.22 s).
 
-To try [Sol-Attn 0.5.0 with CuTe DSL](MAGI-2-CUDA.md#sol-serving-results),
-append `--diffusion-attention-config.per_role.self.backend SOL_ATTN` to
-the first command and restart the server. Compare with Dense at the same seed.
+[Enable Sol-Attn and verify the backend](MAGI-2-CUDA.md#sol-serving-results)
+before repeating the same request. Keep the Dense output for comparison.
 
 ## Resident alternative
 

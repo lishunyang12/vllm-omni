@@ -6,9 +6,10 @@ to compare latency, motion and audio timing with the same inputs.
 
 ## Start a server
 
-Use the [MAGI-2 Docker image](MAGI-2-CUDA.md#run-with-docker) or
-[install from source](MAGI-2-CUDA.md#install-from-source). Run on
-eight matching GPUs. Use the path visible to the serving process.
+On one host with eight matching GPUs, [prepare the checkpoint](README.md#prepare-the-checkpoint)
+and [check the serving environment](MAGI-2-CUDA.md#start-serving).
+Run this command in the [Docker shell](MAGI-2-CUDA.md#run-with-docker)
+or your [source environment](MAGI-2-CUDA.md#install-from-source).
 
 ```bash
 VLLM_WORKER_MULTIPROC_METHOD=spawn VLLM_OMNI_DLO_DP_WAVE_TIMEOUT=1800 \
@@ -33,8 +34,8 @@ and [download the MP4](MAGI-2-requests.md#poll-and-download). Then
 ## Four-second requests on eight GPUs
 
 With NVFP4 and eight resident layers, Sol-Attn shortened all three
-[four-second examples](MAGI-2-CUDA.md#four-second-serving-measurements).
-Peak sampled memory was 32.74 GiB per GPU with either backend.
+[four-second MAGI-2-Dev runs](MAGI-2-CUDA.md#four-second-serving-measurements).
+Peak sampled memory on the busiest GPU was 32.74 GiB with either backend.
 
 | Request | Dense | Sol-Attn | Time saved per video |
 | --- | ---: | ---: | ---: |
@@ -44,7 +45,7 @@ Peak sampled memory was 32.74 GiB per GPU with either backend.
 
 ### Enable Sol-Attn
 
-Install [Sol-Attn 0.5.0 and CuTe DSL](MAGI-2-CUDA.md#sol-serving-results)
+Check for [Sol-Attn 0.5.0 and CuTe DSL](MAGI-2-CUDA.md#sol-serving-results)
 before enabling sparse self-attention. Stop the Dense server, then start the
 server below. Keep the same inputs and seed to compare motion, detail and
 audio timing.

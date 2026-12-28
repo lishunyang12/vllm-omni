@@ -29,7 +29,7 @@ The generation modes, request fields, input limits, and output contract match
   attention projections and routed experts, plus SageAttention/Ulysses. Each
   provider falls back to the reference path when unavailable.
 - All workers must see the assembled checkpoint
-  ([prepare the checkpoint](MAGI-2-B300.md#prepare-the-checkpoint)).
+  ([prepare the checkpoint](README.md#prepare-the-checkpoint)).
 
 ## Start a server
 

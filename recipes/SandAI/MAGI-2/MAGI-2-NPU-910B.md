@@ -30,7 +30,7 @@ and output sizes](MAGI-2-B300.md#supported-model-contract).
 
 Use this checkout in an Ascend environment with HCCL and FFmpeg.
 Run the server from the repository root. Set `MODEL_PATH` to the
-[assembled checkpoint](MAGI-2-B300.md#prepare-the-checkpoint) containing
+[assembled checkpoint](README.md#prepare-the-checkpoint) containing
 `base/`, `turbo_vae/`, `text_encoder/`, `vae/` and `ear_vae/`.
 Make the weights and any symlink targets visible to every worker.
 

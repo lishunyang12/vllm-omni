@@ -1,34 +1,34 @@
 # MAGI-2 request examples
 
-Start one server using the [B300](MAGI-2-B300.md#online-serving),
-[H100, H200, B200 or RTX PRO 6000](MAGI-2-CUDA.md),
-[910B](MAGI-2-NPU-910B.md#start-a-server),
-[950DT](MAGI-2-NPU-950DT.md#start-a-server),
-[MTT S5000](MAGI-2-MUSA-MTTS5000.md#start-a-server), or
-[Intel XPU](MAGI-2-XPU.md#start-a-server) recipe. On Intel GPU D-series and MTT S5000,
-only **Text** has been validated. See the [ten-second D05 request](MAGI-2-XPU.md#send-a-request)
-for a structured caption on XPU.
+[Start a server](README.md#choose-a-server-configuration) and wait for
+[HTTP 200](MAGI-2-CUDA.md#check-the-server). In a second terminal on
+the host, use Bash with curl 7.76+, jq and FFmpeg. Keep the server running
+until the MP4 downloads.
 
-All seven modes use `POST /v1/videos`. Each section starts with the
-**cURL** command from the recipe selector. Choose **Bench** in the
-selector to time it. Expand any variation below for both commands.
+## Request modes
 
-| Request Mode | When to use it |
-| --- | --- |
-| [Text](#text) | Write a prompt or supply a structured caption. |
-| [First frame](#first-frame) | Lock the first frame. Optionally guide the ending with a second image. |
-| [Image ref](#image-ref) | Guide appearance with one or more images while leaving the first frame unlocked. |
-| [Audio ref](#audio-ref) | Guide the scene with one or more audio clips. |
-| [Video ref](#video-ref) | Follow motion from one or more video clips, with or without a soundtrack. |
-| [Mixed refs](#mixed-refs) | Combine different media, optionally with a locked first frame. |
-| [Edit](#edit) | Edit a region, a time range, or a soundtrack with masks (experimental). |
+Each example submits one job to `POST /v1/videos`. Run it in the directory
+containing the listed inputs. Save the job file until the [download](#poll-and-download)
+finishes. Repeating the example overwrites that file.
 
-Run one example at a time in Bash with curl 7.76+, jq, and FFmpeg.
-[Prepare the files](#prepare-example-files) for media inputs and
-[create the masks](#local-editing-requirements) for edits.
-Each **cURL** command prints the job ID and saves the JSON response.
-Use the job file to [poll and download](#poll-and-download). To measure
-latency, follow the [benchmark instructions](#benchmark-the-selected-mode).
+| Request | Files for the first example | Saved job |
+| --- | --- | --- |
+| [Text](#text) | None | `t2va.job.json` |
+| [First frame](#first-frame) | `first.jpeg` | `i2va_first.job.json` |
+| [Image ref](#image-ref) | `first.jpeg` | `ref_image.job.json` |
+| [Audio ref](#audio-ref) | `sound.wav` | `ref_audio.job.json` |
+| [Video ref](#video-ref) | `clip.mp4` | `ref_video.job.json` |
+| [Mixed refs](#mixed-refs) | `style.jpeg`, `clip.mp4`, `sound.wav` | `ref_video_mixed.job.json` |
+| [Edit](#edit) (experimental) | `clip.mp4`, [`quadrant.json` and `keep.json`](#local-editing-requirements) | `edit_video.job.json` |
+
+Use your own media or [prepare sample files](#prepare-example-files).
+**First frame** locks the opening image. **Image ref** guides appearance
+and leaves the first frame free. On Intel GPU D-series and MTT S5000,
+only **Text** has been validated.
+
+The [interactive recipe](../../README.md#open-the-interactive-recipe) offers
+**cURL** and **Bench** for each mode. [Set up the benchmark helpers](#benchmark-the-selected-mode)
+before using **Bench** with media. Expand the examples below for variations.
 
 ## Text
 
@@ -46,6 +46,57 @@ curl -sS -X POST http://localhost:8000/v1/videos \
   -o t2va.job.json &&
 jq -er '.id' t2va.job.json
 ```
+
+### Poll and download
+
+The POST request returns before generation finishes. Pass the job file to
+`magi2_download`. For the text example, use `t2va.job.json`. You can resume
+polling while the same server is running. When the job completes, the
+helper prints the server time and downloads `<job-id>.mp4`.
+
+```bash
+magi2_download() {
+  local url=http://localhost:8000/v1/videos id job
+  id=$(jq -er '.id' "$1") || return 1
+  while true; do
+    job=$(curl -sS --noproxy localhost --fail-with-body "$url/$id") || {
+      printf '%s\n' "$job" >&2
+      return 1
+    }
+    case $(jq -r '.status' <<< "$job") in
+      queued|in_progress) sleep 5 ;;
+      completed)
+        jq '{id, inference_time_s, num_frames, fps}' <<< "$job"
+        curl -fsS --noproxy localhost "$url/$id/content" -o "$id.mp4"
+        return ;;
+      *) printf '%s\n' "$job" >&2; return 1 ;;
+    esac
+  done
+}
+```
+
+Run the following in the same Bash shell for **Text**. For another mode,
+replace the filename with the [job file for that request](#request-modes).
+
+```bash
+job_file=t2va.job.json
+magi2_download "$job_file"
+```
+
+### Check the output
+
+Keep `job_file` set to the file passed to `magi2_download`. For the
+four-second examples, expect 102 frames at 25 fps (4.08 seconds),
+1280×720 video and 44.1 kHz stereo audio.
+
+```bash
+id=$(jq -er '.id' "$job_file") &&
+ffprobe -v error -count_frames \
+  -show_entries stream=codec_name,width,height,r_frame_rate,nb_read_frames,sample_rate,channels \
+  -of json "$id.mp4"
+```
+
+### Text variations
 
 <details>
 <summary>Use a structured caption</summary>
@@ -826,17 +877,20 @@ magi2_bench_edit audio_lock \
 
 ### Prepare example files
 
-Skip this step for plain text. For media or structured captions, use your own
-files or run this block from the repository root with Git LFS installed.
-Stay in the new working directory and [prepare the masks](#local-editing-requirements)
-there before running edits.
+Skip this step for **Text**. For **First frame** or **Image ref**, a
+single JPEG named `first.jpeg` is enough. You can supply your own media
+for any [request mode](#request-modes).
+
+For the bundled examples, use a vLLM-Omni checkout containing
+`tests/e2e/accuracy/magi2/` and install Git LFS. From the checkout root,
+prepare the files below and stay in the new working directory. For edits,
+also [prepare the masks](#local-editing-requirements).
 
 ```bash
 export OMNI_ROOT="$PWD"
-git lfs pull --include="tests/e2e/accuracy/magi2/videos/D0[12].mp4"
+git lfs pull --include="tests/e2e/accuracy/magi2/videos/D01.mp4,tests/e2e/accuracy/magi2/videos/D02.mp4"
 samples="$PWD/tests/e2e/accuracy/magi2"
 work=$(mktemp -d) && cd "$work" || exit 1
-cp "$samples/inputs/sample_enhanced_t2v.json" caption.json
 cp "$samples/inputs/sample_000.jpeg" first.jpeg
 cp "$samples/inputs/sample_001.jpeg" style.jpeg
 ffmpeg -nostdin -v error -i "$samples/videos/D01.mp4" -t 4.08 -c:v libx264 -c:a aac clip.mp4
@@ -916,54 +970,12 @@ jq -cn '[range(102) | [[if . >= 25 and . < 77 then 1 else 0 end]]]' > frames.jso
 jq -cn '[range(176) | if . >= 44 and . < 88 then 1 else 0 end]' > hops.json
 ```
 
-## Results and timing
-
-### Poll and download
-
-The POST request returns before generation finishes. Pass the job file to
-`magi2_download`. For the text example, use `t2va.job.json`. You can resume
-polling while the same server is running. When the job completes, the
-helper prints the server time and downloads `<job-id>.mp4`.
-
-```bash
-magi2_download() {
-  local url=http://localhost:8000/v1/videos id job
-  id=$(jq -er '.id' "$1") || return 1
-  while true; do
-    job=$(curl -sS --noproxy localhost --fail-with-body "$url/$id") || {
-      printf '%s\n' "$job" >&2
-      return 1
-    }
-    case $(jq -r '.status' <<< "$job") in
-      queued|in_progress) sleep 5 ;;
-      completed)
-        jq '{id, inference_time_s, num_frames, fps}' <<< "$job"
-        curl -fsS --noproxy localhost "$url/$id/content" -o "$id.mp4"
-        return ;;
-      *) printf '%s\n' "$job" >&2; return 1 ;;
-    esac
-  done
-}
-magi2_download t2va.job.json
-```
-
-### Check the output
-
-Use the job file you passed to `magi2_download`. For the
-four-second examples, expect 102 frames at 25 fps (4.08 seconds),
-1280×720 video and 44.1 kHz stereo audio.
-
-```bash
-id=$(jq -er '.id' t2va.job.json) &&
-ffprobe -v error -count_frames \
-  -show_entries stream=codec_name,width,height,r_frame_rate,nb_read_frames,sample_rate,channels \
-  -of json "$id.mp4"
-```
+## Benchmarks
 
 ### Benchmark the selected mode
 
-Run Bench in the prepared media directory with `OMNI_ROOT` set to the
-checkout root. Replace `/models/MAGI-2` with the served path. The standard
+From the vLLM-Omni checkout root, set `export OMNI_ROOT="$PWD"` before
+changing to the media directory. Run **Bench** there in the same Bash shell. Replace `/models/MAGI-2` with the served path. The standard
 diffusion benchmark runs one warmup and three serial measurements through
 `/v1/videos`. Its latency includes polling and downloading the MP4.
 

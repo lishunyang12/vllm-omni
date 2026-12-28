@@ -6,9 +6,10 @@ using the same input and seed.
 
 ## Start a server
 
-Use the [MAGI-2 Docker image](MAGI-2-CUDA.md#run-with-docker) or
-[install from source](MAGI-2-CUDA.md#install-from-source). Run on
-eight matching GPUs. Use the path visible to the serving process.
+On one host with eight matching GPUs, [prepare the checkpoint](README.md#prepare-the-checkpoint)
+and [check the serving environment](MAGI-2-CUDA.md#start-serving).
+Run this command in the [Docker shell](MAGI-2-CUDA.md#run-with-docker)
+or your [source environment](MAGI-2-CUDA.md#install-from-source).
 
 ```bash
 VLLM_WORKER_MULTIPROC_METHOD=spawn \
@@ -30,12 +31,11 @@ and [download the MP4](MAGI-2-requests.md#poll-and-download). Then
 
 ## Choose attention for your workload
 
-With FlashInfer BF16, the [four-second examples](MAGI-2-CUDA.md#four-second-serving-measurements)
+With FlashInfer BF16, the [four-second MAGI-2-Dev runs](MAGI-2-CUDA.md#four-second-serving-measurements)
 peaked at 173.14 GiB per GPU with Dense. For a text service, Sol-Attn
 reduced latency from **31.72 s to 25.12 s**. For mixed references, use
 Dense (54.48 s versus 79.76 s). Check available memory before increasing
 clip length.
 
-To try [Sol-Attn 0.5.0 with CuTe DSL](MAGI-2-CUDA.md#sol-serving-results),
-append `--diffusion-attention-config.per_role.self.backend SOL_ATTN` to
-the first command and restart the server. Compare with Dense at the same seed.
+[Enable Sol-Attn and verify the backend](MAGI-2-CUDA.md#sol-serving-results)
+before repeating the same request. Keep the Dense output for comparison.

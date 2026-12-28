@@ -30,7 +30,7 @@ and output sizes](MAGI-2-B300.md#supported-model-contract).
 
 Use a compatible Ascend 950DT environment with HCCL, vLLM 0.35.0,
 a matching `torch_npu` build and FFmpeg. Mount this checkout at `/work`.
-Make the [assembled checkpoint](MAGI-2-B300.md#prepare-the-checkpoint)
+Make the [assembled checkpoint](README.md#prepare-the-checkpoint)
 and all symlink targets visible at `/models/MAGI-2`.
 
 Keep CANN, PyTorch and `torch_npu` from the same compatible image. A

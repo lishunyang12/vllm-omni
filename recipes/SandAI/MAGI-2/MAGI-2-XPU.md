@@ -17,7 +17,7 @@
 - vLLM 0.35.0 with the XPU backend and FFmpeg.
 - `vllm-xpu-kernels` with the fused gate/up MoE kernel for Xe3P. The first request fails with an error when the kernel is missing.
 - [DeepSymm](https://github.com/intel/DeepSymm) when `--ring-degree` is above 1.
-- The [assembled checkpoint](MAGI-2-B300.md#prepare-the-checkpoint).
+- The [assembled checkpoint](README.md#prepare-the-checkpoint).
 
 The launch command sets two environment variables for the tested oneCCL
 build. `CCL_SYCL_CCL_BARRIER=1` prevents hangs in large collectives.

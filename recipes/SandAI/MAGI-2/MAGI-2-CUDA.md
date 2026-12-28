@@ -7,7 +7,7 @@ use **eight matching GPUs on one host**, the original BF16 checkpoint and
 one active request. Start with Dense attention. Only the routed experts
 change precision.
 
-| GPU | Expert format | Layers on each GPU during denoising | Peak per GPU with Dense |
+| GPU | Expert format | Layers on each GPU during denoising | Peak GPU memory with Dense |
 | --- | --- | --- | ---: |
 | [H100 80 GB](MAGI-2-H100.md#start-a-server) | FlashInfer FP8 W8A8 | 8 resident, 32 streamed | 38.53 GiB |
 | [H200](MAGI-2-H200.md#start-a-server) | FlashInfer FP8 W8A8 | 8 resident, 32 streamed | 38.52 GiB |
@@ -15,11 +15,17 @@ change precision.
 | [B200](MAGI-2-B200.md#start-a-server) | FlashInfer BF16 | All 40 resident | 173.14 GiB |
 | [B300](MAGI-2-B300.md#online-serving) | Native BF16 | All 40 resident | 191.21 GiB |
 
-The peaks are the highest sampled device memory readings across the three
-[four-second examples](#four-second-serving-measurements). Leave room for
-loading, longer clips and larger references. Check [host memory](#precision-and-memory)
-before using distributed layerwise offload (DLO), which streams the remaining
-layers from CPU memory.
+Each peak is the largest device memory sample on any of the eight GPUs
+during the [three four-second requests](#four-second-serving-measurements)
+with MAGI-2-Dev. Loading can require more memory. Measure both startup
+and your longest request before choosing a GPU capacity.
+
+- **Disk** — Reserve about 955 GiB for the shared checkpoint.
+- **Host RAM** — FlashInfer stages about 108 GiB of BF16 experts per worker
+  (864 GiB across eight GPUs) before packing. Allow additional RAM for
+  buffers and [distributed layerwise offload](#precision-and-memory) (DLO).
+- **GPU memory** — The three offloaded profiles stream 32 layers from
+  the host. B200 and B300 keep all 40 layers on the GPUs.
 
 For one service handling all three inputs, use Dense on H100, H200, B200
 and B300. On RTX PRO 6000, [try Sol-Attn](#sol-serving-results) after the
@@ -30,19 +36,22 @@ Check motion and audio timing before using sparse attention in production.
 ### Open the interactive recipe
 
 Search [vLLM Recipes](https://recipes.vllm.ai/) for `sand-ai/MAGI-2`.
-Select **Hardware**, keep the default **Variant** and set **Request Mode**
+Select **Hardware**, then check **Variant** against the table above.
+A compatible choice can carry over when switching GPUs. Set **Request Mode**
 to **Text**. Use the generated server command and the **cURL** example.
 If the recipe is not in the catalog yet, use the GPU links above or
 [preview the selector locally](../../README.md#open-the-interactive-recipe).
 
 ## Start a server
 
-[Download MAGI-2 and its companion weights](MAGI-2-B300.md#prepare-the-checkpoint)
-on the host with the Hugging Face CLI. Reserve about 955 GiB of storage.
-The examples use `/models/MAGI-2`. For client requests, install Bash,
-curl 7.76 or newer, jq and FFmpeg on the host.
+1. [Prepare the checkpoint](README.md#prepare-the-checkpoint) on the host.
+2. Choose [Docker](#run-with-docker) or a [source installation](#install-from-source).
+3. [Check the runtime and launch the server](#start-serving). Use Bash,
+   curl 7.76 or newer, jq and FFmpeg for the client examples.
 
 ### Run with Docker
+
+Start with the [assembled checkpoint](README.md#prepare-the-checkpoint).
 
 On a Linux host with eight matching NVIDIA GPUs and the NVIDIA Container
 Toolkit, open a shell in the MAGI-2 image. Set `MODEL_DIR` to the assembled
@@ -71,6 +80,12 @@ vLLM version. Adjust the model path in the launch command if needed.
 
 ### Start serving
 
+First, check that the serving environment includes the released pipeline.
+
+```bash
+python3 -c 'from vllm_omni.diffusion.models.magi2 import Magi2BasePipeline'
+```
+
 The recommended H100, H200, RTX PRO 6000 and B200 configurations use
 FlashInfer with CuTe DSL. Check both entry points in the serving environment
 before loading the weights. B300 uses native BF16 by default and can skip this check.
@@ -79,7 +94,10 @@ before loading the weights. B300 uses native BF16 by default and can skip this c
 python3 -c 'from flashinfer.fused_moe.multi_head_latent_moe import multi_head_latent_moe, prepare_multi_head_latent_moe_weights'
 ```
 
-Run the [command for your GPU](#recommended-setup) in the same terminal.
+In the same terminal, run the command for
+[H100](MAGI-2-H100.md#start-a-server), [H200](MAGI-2-H200.md#start-a-server),
+[RTX PRO 6000](MAGI-2-RTX-PRO-6000.md#start-a-server),
+[B200](MAGI-2-B200.md#start-a-server) or [B300](MAGI-2-B300.md#online-serving).
 Keep the server running while you send requests. Allow up to 40 minutes
 for initialization.
 
@@ -93,23 +111,13 @@ curl --noproxy 127.0.0.1 -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:
 
 ## Validate before tuning
 
-Start with **Text**. Each request saves a job file. Use the
-[download helper](MAGI-2-requests.md#poll-and-download) in the directory
-where you submitted the request. Finish the download before moving on.
-For the other two examples, [prepare the media](MAGI-2-requests.md#prepare-example-files)
-once and keep the same server running.
+1. [Submit a text prompt](MAGI-2-requests.md#text). The response contains a job ID.
+2. [Poll and download](MAGI-2-requests.md#poll-and-download) using `t2va.job.json` in the same directory.
+3. [Check both streams](MAGI-2-requests.md#check-the-output). Expect 102 frames at 1280×720, 25 fps and 44.1 kHz stereo audio. The [decoder frame grid](MAGI-2-B300.md#output-sizes-and-timing) makes the actual duration 4.08 seconds.
 
-| Request | Input files | Job file for `magi2_download` |
-| --- | --- | --- |
-| [Text](MAGI-2-requests.md#text) | None | `t2va.job.json` |
-| [First frame](MAGI-2-requests.md#first-frame) | `first.jpeg` | `i2va_first.job.json` |
-| [Mixed refs](MAGI-2-requests.md#mixed-refs) | `style.jpeg`, `clip.mp4`, `sound.wav` | `ref_video_mixed.job.json` |
-
-[Inspect the MP4](MAGI-2-requests.md#check-the-output) using the same job
-file. A four-second request produces **102 frames at 1280×720, 25 fps**
-and **44.1 kHz stereo audio**. The [decoder frame grid](MAGI-2-B300.md#output-sizes-and-timing)
-makes the actual duration 4.08 seconds. Check the opening frame for image
-inputs and listen for the timing of the reference audio.
+Try a [first frame](MAGI-2-requests.md#first-frame) or
+[mixed references](MAGI-2-requests.md#mixed-refs) on the same server.
+The [request table](MAGI-2-requests.md#request-modes) lists the files for each example.
 
 ## Tune for your workload
 
@@ -126,7 +134,8 @@ or layer placement requires restarting the server.
 | B200 | Sol-Attn | Sol-Attn | Dense |
 | B300 | Dense | Dense | Dense |
 
-These choices assume the sparse output meets your quality requirements.
+Use the table to choose which backend to test first. Compare the outputs
+at the same seed and check that the sparse result meets your quality requirements.
 For example, on B200, Sol-Attn saved **6.60 s** on a text request.
 For mixed references, Dense saved **25.28 s** over Sol-Attn. Choose one
 backend for a shared service or deploy separate endpoints for each workload.
@@ -134,14 +143,17 @@ backend for a shared service or deploy separate endpoints for each workload.
 To enable Sol-Attn, check that the serving environment has Sol-Attn 0.5.0
 and CuTe DSL. Append
 `--diffusion-attention-config.per_role.self.backend SOL_ATTN` to the
-[recommended command](#recommended-setup). Restart and repeat the same
-request with the same seed. To restore Dense, remove the flag and restart.
+[recommended command](#recommended-setup). Restart the server and look for
+`MAGI-2 approximate DiT self-attention enabled (sol_attention)` in the logs.
+Repeat the request with the same seed. Remove the flag and restart to restore
+Dense. Sol-Attn and FlashInfer experts both require `--fa-deterministic` to be off.
 
 ## Four-second serving measurements
 
-The table shows server time in seconds per video. Each cell gives
-**Dense → Sol-Attn** for the same GPU, software build, expert format,
-placement and input. A smaller time is better. B300 has Dense results only.
+These results use **MAGI-2-Dev**. Each value is one server measurement
+in seconds after warmup. Each pair shows **Dense → Sol-Attn** with the same
+GPU model, software build, expert format, placement and input. Paired runs
+could use different hosts. B300 has Dense results only.
 
 | Eight GPUs | Text (s) | First frame (s) | Mixed references (s) |
 | --- | ---: | ---: | ---: |
@@ -156,16 +168,20 @@ On RTX PRO 6000, the geometric mean across the three requests fell from
 saved about 11 seconds per text request, while Dense was faster for mixed
 references.
 
-The tests used MAGI-2-Dev, vLLM 0.35.0 and PyTorch 2.14.0+cu132. Each
+The measurement environment used vLLM 0.35.0 and PyTorch 2.14.0+cu132. Each
 server used DiT TP1, text encoder TP8 and Ulysses 8, and requested tiled
 VAE decoding with patch parallel size 8. After a one-step warmup, it processed
 one request per input type at 1280×720, 25 fps, 16 steps and seed 42.
 
-Times come from `inference_time_s` and exclude startup, warmup and client
-transfers. Device memory was sampled every 200 ms. These single observations
-help select a starting configuration. Use [Bench](MAGI-2-requests.md#benchmark-the-selected-mode)
-to repeat the comparison on your own checkpoint and inputs. Bench also
-includes client polling and download time.
+Server time (`inference_time_s`) includes MP4 encoding and saving. It excludes
+startup, warmup and client transfers. Device memory was sampled every 200 ms.
+Close timing differences can fall within run-to-run variation.
+
+To compare on your own checkpoint, use the same [text](MAGI-2-requests.md#text),
+[first-frame](MAGI-2-requests.md#first-frame) and [mixed](MAGI-2-requests.md#mixed-refs)
+inputs. Repeat each request and compare median server times.
+[Bench](MAGI-2-requests.md#benchmark-the-selected-mode) reports client latency
+including polling and download. It uses a different warmup and media encoding.
 
 ## Tune memory and transfers
 
@@ -173,8 +189,8 @@ includes client polling and download time.
 - **H200 and RTX PRO 6000** — Offload leaves room for longer clips and reference inputs. If your largest request fits, compare [resident FP8 on H200](MAGI-2-H200.md#resident-alternative) or [resident NVFP4 on RTX PRO 6000](MAGI-2-RTX-PRO-6000.md#resident-alternative) on the same host.
 - **B200 and B300** — Start with resident BF16. For more memory headroom, compare [expert formats](#switch-precision) using the longest intended input.
 
-With DLO, each request loads eight layers for denoising and releases them
-before decoding. The other 32 layers stream from host memory. If device
+In the three recommended offload configurations, eight layers stay resident
+during denoising. The other 32 layers stream from host memory. If device
 memory is tight during denoising, reduce `--dlo-resident-layers` and check
 both host RAM and full request latency. Keep weight AllGather disabled
 because each worker owns different experts.

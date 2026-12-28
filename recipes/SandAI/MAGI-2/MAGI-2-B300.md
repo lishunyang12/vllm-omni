@@ -90,24 +90,12 @@ Use `--extra-body` with the shared offline example, `extra_args` with
 
 ## Prerequisites
 
-For serving, use the [MAGI-2 Docker image](MAGI-2-CUDA.md#run-with-docker)
-or [install from source](MAGI-2-CUDA.md#install-from-source).
-Install FFmpeg for reference media and output inspection. The HTTP examples
-use Bash, curl 7.76 or newer and jq.
-
 ### Prepare the checkpoint
 
-Use the Hugging Face CLI (`hf`) to download the official [`sand-ai/MAGI-2`](https://huggingface.co/sand-ai/MAGI-2)
-checkpoint and the three companion models below. The pipeline expects
-one local directory visible to every worker. Reserve about 955 GiB of
-storage and use a clean directory for each checkpoint.
-
-```bash
-hf download sand-ai/MAGI-2 --local-dir /models/MAGI-2
-hf download Qwen/Qwen3.5-27B --local-dir /models/MAGI-2/text_encoder
-hf download Wan-AI/Wan2.2-TI2V-5B Wan2.2_VAE.pth --local-dir /models/MAGI-2/vae
-hf download earlab/EAR_VAE pretrained_weight/ear_vae_44k.pyt --local-dir /models/MAGI-2/ear_vae
-```
+[Download the model and companion weights](README.md#prepare-the-checkpoint)
+on the host. Follow the [Docker instructions](MAGI-2-CUDA.md#run-with-docker)
+or [install from source](MAGI-2-CUDA.md#install-from-source). B300 uses
+native BF16 experts by default and can skip the FlashInfer check.
 
 ## Online serving
 
@@ -137,7 +125,7 @@ The server handles all seven modes without a restart.
 ### Choose attention for your workload
 
 Keep native BF16 and Dense for all three inputs. In the
-[four-second examples](MAGI-2-CUDA.md#four-second-serving-measurements),
+[four-second MAGI-2-Dev runs](MAGI-2-CUDA.md#four-second-serving-measurements),
 text and first-frame generation each took **under 30 seconds** (28.84 s
 and 29.62 s). Mixed references took 49.46 s. Peak sampled device memory
 was 191.21 GiB per GPU. Measure your longest input before serving it.
