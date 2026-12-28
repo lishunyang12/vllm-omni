@@ -25,6 +25,8 @@ vllm serve /models/MAGI-2 --omni --model-class-name Magi2BasePipeline \
   --init-timeout 7200 --stage-init-timeout 7200
 ```
 
+## Optional RainFusion attention
+
 For optional BF16 RainFusion, install [MindIE-SD with GQA and LSE](https://gitcode.com/Ascend/MindIE-SD/pull/1299)
 and append
 `--diffusion-attention-config '{"default":{"backend":"RAINFUSION_ATTN","block_sparse":{"precision":"bf16","sparsity":0.8}}}'`

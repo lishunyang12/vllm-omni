@@ -62,6 +62,8 @@ To reduce the limit, add `"magi2_moe_chunk_rows":125000` to the existing
 `--custom-pipeline-args` object. Eagle V2 QKV fusion requires FP32 gamma
 support. Set `MAGI2_BASE_MHC_FUSION=0` to disable mHC fusion.
 
+## Optional RainFusion attention
+
 RainFusion requires eager BF16, pure Ulysses and MindIE-SD with
 [GQA and LSE](https://gitcode.com/Ascend/MindIE-SD/pull/1299) and
 [mode 6 support](https://gitcode.com/Ascend/MindIE-SD/pull/1295).

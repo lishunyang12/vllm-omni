@@ -20,6 +20,8 @@ vllm serve /models/MAGI-2 --omni --model-class-name Magi2BasePipeline \
   --stage-init-timeout 1200 --init-timeout 1800
 ```
 
+## W8A8-FP8 (Block-128)
+
 For W8A8-FP8 (Block-128), replace `/models/MAGI-2` with the assembled
 FP8 checkpoint path, keep DiT TP1 and append
 `--diffusion-quantization-config '{"transformer":{"method":"fp8","is_checkpoint_fp8_serialized":true,"activation_scheme":"dynamic","weight_block_size":[128,128]}}'`
