@@ -547,8 +547,8 @@ def main():
     args = parse_args()
     model_class_name = args.model_class_name
     resolved_model_class_name = model_class_name or resolve_model_class_name(args.model)
-    if (args.image or args.video) and resolved_model_class_name != "Magi2BasePipeline":
-        raise ValueError("This example supports --image and --video only for Magi2BasePipeline")
+    if (args.image or args.video) and resolved_model_class_name != "Magi2VideoPipeline":
+        raise ValueError("This example supports --image and --video only for Magi2VideoPipeline")
     video_defaults = get_video_generation_defaults(
         resolved_model_class_name, args.extra_body, model=args.model, request_params=vars(args)
     )

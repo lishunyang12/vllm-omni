@@ -13,7 +13,7 @@ import pytest
 from PIL import Image
 
 from tests.dfx.perf.scripts.magi2_reference_cases import cases, prepare
-from vllm_omni.diffusion.models.magi2 import base_references as references
+from vllm_omni.diffusion.models.magi2 import references
 
 pytestmark = [pytest.mark.diffusion, pytest.mark.cpu, pytest.mark.core_model]
 

@@ -200,12 +200,12 @@ def test_gmm_head_batches_preserve_expert_order(monkeypatch, packed):
 
 @pytest.mark.cpu
 def test_base_moe_chunk_rows(monkeypatch):
-    from vllm_omni.diffusion.models.magi2.configuration_magi2_base import Magi2BaseMoEConfig
-    from vllm_omni.diffusion.models.magi2.modeling_magi2_base import Magi2BaseMultiHeadMoE
+    from vllm_omni.diffusion.models.magi2.configuration import Magi2MoEConfig
+    from vllm_omni.diffusion.models.magi2.modeling import Magi2MultiHeadMoE
 
     # Exercise the real row counts without materializing the expert weights.
     with torch.device("meta"):
-        moe = Magi2BaseMultiHeadMoE(8192, Magi2BaseMoEConfig())
+        moe = Magi2MultiHeadMoE(8192, Magi2MoEConfig())
     sizes = []
 
     def identity_chunk(moe, rows):
@@ -237,14 +237,14 @@ def test_mhmoe_uneven_hp_chunks(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    from vllm_omni.diffusion.models.magi2 import base_parallel
-    from vllm_omni.diffusion.models.magi2 import modeling_magi2_base as model
+    from vllm_omni.diffusion.models.magi2 import attention_parallel
+    from vllm_omni.diffusion.models.magi2 import modeling as model
 
     # Rank 1 runs out of rows before rank 0. Both must still join every exchange.
     group = Magi2ParallelGroup(None, 2, 1)
-    config = model.Magi2BaseConfig(moe=model.Magi2BaseMoEConfig(chunk_rows=6))
+    config = model.Magi2Config(moe=model.Magi2MoEConfig(chunk_rows=6))
     with torch.device("meta"):
-        layer = model.Magi2BaseMoELayer(config, base_parallel.BaseParallel(group, group))
+        layer = model.Magi2MoELayer(config, attention_parallel.BaseParallel(group, group))
         x = torch.empty(1, config.hidden_size, dtype=torch.bfloat16)
     ctx = SimpleNamespace(split_sizes=[7, 1], sizes=[0, 1, 0])
     prepare = Mock()

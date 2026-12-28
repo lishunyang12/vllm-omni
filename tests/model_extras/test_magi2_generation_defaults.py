@@ -7,7 +7,7 @@ from vllm_omni.model_extras.registry import get_video_generation_defaults, has_r
 
 pytestmark = [pytest.mark.cpu, pytest.mark.core_model]
 
-_BASE = "Magi2BasePipeline"
+_BASE = "Magi2VideoPipeline"
 
 
 @pytest.mark.parametrize(

@@ -26,8 +26,8 @@ _MAGI2_REQUIRED_FILES = (
 
 # The released MAGI-2 keeps its transformer under ``base/``; the local
 # checkpoint directory also holds the text encoder and the codecs.
-_MAGI2_BASE_MODEL_ID = "sand-ai/MAGI-2"
-_MAGI2_BASE_REQUIRED_FILES = (
+_MAGI2_VIDEO_MODEL_ID = "sand-ai/MAGI-2"
+_MAGI2_VIDEO_REQUIRED_FILES = (
     "base/model.safetensors.index.json",
     "turbo_vae/model.safetensors",
 )
@@ -94,13 +94,13 @@ def _looks_like_magi2(model_name: str) -> bool:
     return _looks_like_magi2_checkpoint(model_name, _MAGI2_MODEL_ID, _MAGI2_REQUIRED_FILES)
 
 
-def _looks_like_magi2_base(model_name: str) -> bool:
+def _looks_like_magi2_video(model_name: str) -> bool:
     """Detect the released MAGI-2 by its Hub ID or by the transformer and decoder of a local checkpoint.
 
     The pipeline reports whichever of the separately downloaded text encoder
     and codecs a local directory still lacks.
     """
-    return _looks_like_magi2_checkpoint(model_name, _MAGI2_BASE_MODEL_ID, _MAGI2_BASE_REQUIRED_FILES)
+    return _looks_like_magi2_checkpoint(model_name, _MAGI2_VIDEO_MODEL_ID, _MAGI2_VIDEO_REQUIRED_FILES)
 
 
 def _looks_like_stable_audio_3(model_name: str) -> bool:
@@ -172,8 +172,8 @@ def resolve_native_diffusion_model_class(model_name: str) -> str | None:
         return "KyutaiAuraPipeline"  # the pipeline explains a checkpoint that is not supported yet
     if _looks_like_magi2(model_name):
         return "Magi2Pipeline"
-    if _looks_like_magi2_base(model_name):
-        return "Magi2BasePipeline"
+    if _looks_like_magi2_video(model_name):
+        return "Magi2VideoPipeline"
     if _looks_like_stable_audio_3(model_name):
         return "StableAudio3Pipeline"
     if resolve_checkpoint(model_name) is not None:

@@ -57,11 +57,11 @@ def get_magi2_video_generation_defaults(
     )
 
 
-# The released MAGI-2 (``Magi2BasePipeline``). ``seconds`` / ``duration`` set
+# The released MAGI-2 (``Magi2VideoPipeline``). ``seconds`` / ``duration`` set
 # the clip length, ``aspect_ratio`` the generated size; ``reference_groups``
 # orders the request's media into the ``ref_N`` slots of the prompt and
 # ``first_frame`` names the image the clip starts from.
-MAGI2_BASE_EXTRA_BODY_PARAMS = frozenset(
+MAGI2_VIDEO_EXTRA_BODY_PARAMS = frozenset(
     {
         "seconds",
         "duration",
@@ -73,7 +73,7 @@ MAGI2_BASE_EXTRA_BODY_PARAMS = frozenset(
         "deterministic",
     }
 )
-MAGI2_BASE_EXTRA_OUTPUT_PARAMS: frozenset[str] = frozenset()
+MAGI2_VIDEO_EXTRA_OUTPUT_PARAMS: frozenset[str] = frozenset()
 
 
 def _number(extra: Mapping[str, Any], request: Mapping[str, Any], name: str, *aliases: str) -> float | None:
@@ -96,13 +96,13 @@ def _number(extra: Mapping[str, Any], request: Mapping[str, Any], name: str, *al
     return result
 
 
-def get_magi2_base_video_generation_defaults(
+def get_magi2_video_video_generation_defaults(
     extra_body: Mapping[str, Any] | None = None,
     *,
     request_params: Mapping[str, Any] | None = None,
 ) -> VideoGenerationDefaults:
-    from vllm_omni.diffusion.models.magi2.configuration_magi2_base import (
-        MAGI2_BASE_GENERATION_CONFIG,
+    from vllm_omni.diffusion.models.magi2.configuration import (
+        MAGI2_GENERATION_CONFIG,
         resolve_base_fps,
         resolve_base_size,
     )
@@ -132,7 +132,7 @@ def get_magi2_base_video_generation_defaults(
         height=integer("height"),
     )
     fps = resolve_base_fps(_number(extra, request, "fps", "frame_rate"))
-    cfg = replace(MAGI2_BASE_GENERATION_CONFIG, fps=fps)
+    cfg = replace(MAGI2_GENERATION_CONFIG, fps=fps)
     seconds = _number(extra, request, "seconds", "duration")
     frames = integer("num_frames")
     if seconds is None:

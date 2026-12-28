@@ -169,12 +169,12 @@ class _Magi2DirectMmapAdapter:
 
 def get_direct_mmap_adapter(pipeline: nn.Module) -> DirectMmapAdapter | None:
     """Return a loader-owned adapter without requiring a pipeline flag."""
+    from vllm_omni.diffusion.models.magi2.modeling import Magi2Transformer
     from vllm_omni.diffusion.models.magi2.modeling_magi2 import (
         Magi2PreviewTransformer,
     )
-    from vllm_omni.diffusion.models.magi2.modeling_magi2_base import Magi2BaseTransformer
 
-    if any(isinstance(module, (Magi2PreviewTransformer, Magi2BaseTransformer)) for module in pipeline.modules()):
+    if any(isinstance(module, (Magi2PreviewTransformer, Magi2Transformer)) for module in pipeline.modules()):
         return _Magi2DirectMmapAdapter(pipeline)
 
     from vllm_omni.diffusion.models.minimax_h3.encoder import (

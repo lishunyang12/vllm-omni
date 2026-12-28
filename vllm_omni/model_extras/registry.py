@@ -74,12 +74,12 @@ from vllm_omni.model_extras.ltx2 import (
     ltx_transformer_config_subfolder,
 )
 from vllm_omni.model_extras.magi2 import (
-    MAGI2_BASE_EXTRA_BODY_PARAMS,
-    MAGI2_BASE_EXTRA_OUTPUT_PARAMS,
     MAGI2_EXTRA_BODY_PARAMS,
     MAGI2_EXTRA_OUTPUT_PARAMS,
-    get_magi2_base_video_generation_defaults,
+    MAGI2_VIDEO_EXTRA_BODY_PARAMS,
+    MAGI2_VIDEO_EXTRA_OUTPUT_PARAMS,
     get_magi2_video_generation_defaults,
+    get_magi2_video_video_generation_defaults,
     magi2_preserves_reference_image_size,
 )
 from vllm_omni.model_extras.mammothmodal2_preview import (
@@ -297,10 +297,10 @@ _EXTRA_SPECS: dict[str, dict[str, Any]] = {
         "video_generation_defaults_builder": get_magi2_video_generation_defaults,
         "reference_image_size_resolver": magi2_preserves_reference_image_size,
     },
-    "Magi2BasePipeline": {
-        "extra_body_params": MAGI2_BASE_EXTRA_BODY_PARAMS,
-        "extra_output_params": MAGI2_BASE_EXTRA_OUTPUT_PARAMS,
-        "request_video_generation_defaults_builder": get_magi2_base_video_generation_defaults,
+    "Magi2VideoPipeline": {
+        "extra_body_params": MAGI2_VIDEO_EXTRA_BODY_PARAMS,
+        "extra_output_params": MAGI2_VIDEO_EXTRA_OUTPUT_PARAMS,
+        "request_video_generation_defaults_builder": get_magi2_video_video_generation_defaults,
         "reference_image_size_resolver": magi2_preserves_reference_image_size,
     },
     "HyNomasPipeline": {

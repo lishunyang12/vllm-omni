@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
 
-"""MUSA FP8 block-128 SageAttention for the MAGI-2 Base transformer.
+"""MUSA FP8 block-128 SageAttention for the MAGI-2 transformer.
 
 MATE's ``sage_attn_quantized_varlen`` consumes pre-quantized E4M3 Q/K/V with
 block-128 scales and fuses the learned attention sink.  This module keeps the
@@ -11,7 +11,7 @@ and its block boundaries stay unchanged.
 The MUSA ``sageattention`` compatibility shim mirrors the dense NVIDIA-style
 API but does not expose a learned-sink argument.  MAGI-2 needs the sink fused
 inside the varlen kernel, so this path calls MATE directly instead of routing
-through ``layers/cuda/base_attention.resolve_attention``.
+through ``layers/cuda/approx_attention.resolve_attention``.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ import torch.nn.functional as F
 
 from vllm_omni.platforms import current_omni_platform
 
-from ...base_policy import deterministic
+from ...execution_policy import deterministic
 
 FP8_BLOCK_SIZE = 128
 FP8_E4M3_MAX = 448.0

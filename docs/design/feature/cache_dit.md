@@ -244,7 +244,7 @@ CUSTOM_DIT_ENABLERS.update(
         "Cosmos3OmniDiffusersPipeline": enable_cache_for_cosmos3,
         "Krea2Pipeline": enable_cache_for_krea2,
         "Magi2Pipeline": enable_cache_for_magi2,
-        "Magi2BasePipeline": enable_cache_for_magi2,
+        "Magi2VideoPipeline": enable_cache_for_magi2,
         "MammothModa2DiTPipeline": enable_cache_for_mammothmoda2,
         "YourCustomPipeline": enable_cache_for_your_model,  # Add here
     }

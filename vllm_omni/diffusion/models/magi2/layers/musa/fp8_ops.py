@@ -20,7 +20,7 @@ from vllm.logger import init_logger
 
 from vllm_omni.platforms import current_omni_platform
 
-from ...base_policy import deterministic
+from ...execution_policy import deterministic
 from .offline_fp8 import FP8_BLOCK_SIZE
 
 logger = init_logger(__name__)

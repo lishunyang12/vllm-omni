@@ -448,10 +448,10 @@ _DIFFUSION_MODELS = {
         "pipeline_magi2",
         "Magi2Pipeline",
     ),
-    "Magi2BasePipeline": (
+    "Magi2VideoPipeline": (
         "magi2",
-        "pipeline_magi2_base",
-        "Magi2BasePipeline",
+        "pipeline",
+        "Magi2VideoPipeline",
     ),
     "KyutaiAuraPipeline": (
         "kyutai_aura",
@@ -941,7 +941,7 @@ _DIFFUSION_POST_PROCESS_FUNCS = {
     "SanaVideoPipeline": "get_sana_video_post_process_func",
     "SanaImageToVideoPipeline": "get_sana_video_i2v_post_process_func",
     "Magi2Pipeline": "get_magi2_post_process_func",
-    "Magi2BasePipeline": "get_magi2_base_post_process_func",
+    "Magi2VideoPipeline": "get_magi2_video_post_process_func",
     "KyutaiAuraPipeline": "get_kyutai_aura_post_process_func",
     "SeedVR2Pipeline": "get_seedvr2_post_process_func",
     "OmniVoicePipeline": "get_omnivoice_post_process_func",
@@ -1004,7 +1004,7 @@ _DIFFUSION_PRE_PROCESS_FUNCS = {
     "InvokerRenderPipeline": "get_invoker_render_pre_process_func",
     "OmniGen2Pipeline": "get_omnigen2_pre_process_func",
     "HeliosPipeline": "get_helios_pre_process_func",
-    "Magi2BasePipeline": "get_magi2_base_pre_process_func",
+    "Magi2VideoPipeline": "get_magi2_video_pre_process_func",
     "HeliosPyramidPipeline": "get_helios_pre_process_func",
     "HunyuanVideo15ImageToVideoPipeline": "get_hunyuan_video_15_i2v_pre_process_func",
     "LingBotVideoPipeline": "get_lingbot_video_pre_process_func",

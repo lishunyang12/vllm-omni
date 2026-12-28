@@ -479,7 +479,7 @@ Complete examples in the codebase:
 
 | Model | Path | Decode Parallel | Encode Parallel | Spatial-Shard Decode |
 | ------- | ------ | ----------------- | ----------------- | -------------------- |
-| **MAGI-2** | `vllm_omni/diffusion/models/magi2/{base_vae_parallel,turbo_vae}.py` | ✅ (owner merges temporal Turbo tiles and repeats the last frame only at 25 fps) | ✅ (Wan visual inputs) | ❌ |
+| **MAGI-2** | `vllm_omni/diffusion/models/magi2/{vae_parallel,turbo_vae}.py` | ✅ (owner merges temporal Turbo tiles and repeats the last frame only at 25 fps) | ✅ (Wan visual inputs) | ❌ |
 | **Z-Image** | `vllm_omni/diffusion/distributed/autoencoders/autoencoder_kl.py` | ✅ | ❌ | ❌ |
 | **Wan2.2** | `vllm_omni/diffusion/distributed/autoencoders/autoencoder_kl_wan.py` | ✅ | ✅ | ✅ |
 | **Qwen-Image** | `vllm_omni/diffusion/distributed/autoencoders/autoencoder_kl_qwenimage.py` | ✅ | ❌ | ✅ (Ming-Image validated) |

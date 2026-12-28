@@ -22,7 +22,7 @@ from .native import (
 )
 
 if TYPE_CHECKING:
-    from ..modeling_magi2_base import Magi2BaseGroupedLinear
+    from ..modeling import Magi2GroupedLinear
     from ..parallel import Magi2ParallelGroup
 
 if current_omni_platform.is_cuda():
@@ -48,7 +48,7 @@ def make_base_grouped_linear(
     parallel_mode: str | None = None,
     splits: tuple[int, ...] | None = None,
     w8a8: bool = True,
-) -> Magi2BaseGroupedLinear:
+) -> Magi2GroupedLinear:
     """Construct the platform grouped projection, with MUSA-only execution hints."""
     kwargs = {
         "tp_group": tp_group,
@@ -56,12 +56,12 @@ def make_base_grouped_linear(
         "splits": splits,
     }
     if current_omni_platform.is_musa():
-        from .musa.base_grouped_linear import Magi2BaseGroupedLinear as MusaLayer
+        from .musa.grouped_linear import Magi2GroupedLinear as MusaLayer
 
         return MusaLayer(in_features, out_features, num_modality, dtype, w8a8=w8a8, **kwargs)
     if dtype == torch.float8_e4m3fn:
         raise ValueError("MAGI-2 offline FP8 block-128 projections require the MUSA layer")
-    from ..modeling_magi2_base import Magi2BaseGroupedLinear as GenericLayer
+    from ..modeling import Magi2GroupedLinear as GenericLayer
 
     return GenericLayer(in_features, out_features, num_modality, dtype, **kwargs)
 

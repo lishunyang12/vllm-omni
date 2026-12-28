@@ -22,7 +22,7 @@ from ..native.mh_moe import (
 from ..native.mh_moe import swiglu7_pair
 
 if TYPE_CHECKING:
-    from ...modeling_magi2_base import ForwardContext, Magi2BaseMoELayer, Magi2BaseMultiHeadMoE, Magi2BaseTransformer
+    from ...modeling import ForwardContext, Magi2MoELayer, Magi2MultiHeadMoE, Magi2Transformer
 
 logger = logging.getLogger(__name__)
 
@@ -173,7 +173,7 @@ def _swiglu7(gate_up: torch.Tensor) -> torch.Tensor:
     return torch_npu.npu_clipped_swiglu(gate_up, alpha=1.702, limit=7.0, bias=1.0, interleaved=False)
 
 
-def routed_experts(moe: Magi2BaseMultiHeadMoE, x: torch.Tensor) -> torch.Tensor:
+def routed_experts(moe: Magi2MultiHeadMoE, x: torch.Tensor) -> torch.Tensor:
     """Run MAGI-2 experts between the two HP exchanges, before flattening local heads."""
     rows = x.shape[0]
     if not rows:
@@ -190,7 +190,7 @@ def routed_experts(moe: Magi2BaseMultiHeadMoE, x: torch.Tensor) -> torch.Tensor:
     return out
 
 
-def _routed_experts_chunk(moe: Magi2BaseMultiHeadMoE, x: torch.Tensor) -> torch.Tensor:
+def _routed_experts_chunk(moe: Magi2MultiHeadMoE, x: torch.Tensor) -> torch.Tensor:
     """Route all local heads together using the current DLO weight views."""
     probs, ids = moe._route(x)
     if moe.num_experts > _GMM_GROUPS_PER_CALL:
@@ -226,12 +226,12 @@ def _mhmoe_available() -> bool:
         return False
 
 
-def enable_mhmoe_if_available(transformer: Magi2BaseTransformer) -> None:
+def enable_mhmoe_if_available(transformer: Magi2Transformer) -> None:
     """Enable fused MHMoE only if every head-parallel rank can use it."""
-    from ...base_parallel import agree_enabled
-    from ...modeling_magi2_base import Magi2BaseMoELayer, _npu_kernels_enabled
+    from ...attention_parallel import agree_enabled
+    from ...modeling import Magi2MoELayer, _npu_kernels_enabled
 
-    layers = [block.mlp for block in transformer.layers if isinstance(block.mlp, Magi2BaseMoELayer)]
+    layers = [block.mlp for block in transformer.layers if isinstance(block.mlp, Magi2MoELayer)]
     if not layers:
         return
     # MAGI-2 shares one MoE configuration and head group across all routed layers.
@@ -267,7 +267,7 @@ def _group_sizes(sizes: list[int], start: int, stop: int) -> tuple[int, ...]:
     return tuple(max(0, min(stop, end) - max(start, end - size)) for end, size in zip(accumulate(sizes), sizes))
 
 
-def fused_mhmoe(layer: Magi2BaseMoELayer, x: torch.Tensor, ctx: ForwardContext) -> torch.Tensor:
+def fused_mhmoe(layer: Magi2MoELayer, x: torch.Tensor, ctx: ForwardContext) -> torch.Tensor:
     """Compute the routed, global shared and modality experts with the D512 BF16 kernel."""
     from mindiesd import fused_mhmoe as mindiesd_fused_mhmoe
     from mindiesd import prepare_mhmoe_weights

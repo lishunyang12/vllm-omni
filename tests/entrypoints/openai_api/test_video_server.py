@@ -1496,10 +1496,10 @@ def test_magi2_serving_applies_native_defaults_and_rejects_explicit_frame_mismat
         ),
     ],
 )
-def test_magi2_base_async_geometry_and_timing(test_client, mocker, fields, size, fps, frames):
+def test_magi2_async_geometry_and_timing(test_client, mocker, fields, size, fps, frames):
     encoder = _mock_encode_video_bytes(mocker)
     engine = test_client.app.state.openai_serving_video._engine_client
-    engine.model_class_name = "Magi2BasePipeline"
+    engine.model_class_name = "Magi2VideoPipeline"
     response = test_client.post("/v1/videos", data={"prompt": "A forest", **fields})
     assert response.status_code == 200, response.text
     queued = response.json()
@@ -1519,9 +1519,9 @@ def test_magi2_base_async_geometry_and_timing(test_client, mocker, fields, size,
         assert sampling.extra_args["duration"] == float(fields["seconds"])
 
 
-def test_magi2_base_sync_muxes_native_half_rate_and_audio(test_client):
+def test_magi2_sync_muxes_native_half_rate_and_audio(test_client):
     engine = test_client.app.state.openai_serving_video._engine_client
-    engine.model_class_name = "Magi2BasePipeline"
+    engine.model_class_name = "Magi2VideoPipeline"
 
     async def generate(prompt, request_id, sampling_params_list):
         params = sampling_params_list[0]
@@ -1559,18 +1559,18 @@ def test_magi2_base_sync_muxes_native_half_rate_and_audio(test_client):
         {"fps": "12.5", "seconds": "10", "num_frames": "250"},
     ],
 )
-def test_magi2_base_rejects_invalid_or_conflicting_video_fields(test_client, endpoint, fields):
+def test_magi2_rejects_invalid_or_conflicting_video_fields(test_client, endpoint, fields):
     engine = test_client.app.state.openai_serving_video._engine_client
-    engine.model_class_name = "Magi2BasePipeline"
+    engine.model_class_name = "Magi2VideoPipeline"
     response = test_client.post(endpoint, data={"prompt": "A forest", **fields})
     assert response.status_code == 400, response.text
     assert engine.captured_prompt is None
 
 
-def test_magi2_base_stage_only_keeps_reference_size():
+def test_magi2_stage_only_keeps_reference_size():
     engine = FakeAsyncOmni()
     engine.model_class_name = None
-    engine.stage_configs[0].model_arch = "Magi2BasePipeline"
+    engine.stage_configs[0].model_arch = "Magi2VideoPipeline"
     handler = OmniOpenAIServingVideo.for_diffusion(engine, model_name="local-model", stage_configs=engine.stage_configs)
     try:
         request = VideoGenerationRequest(prompt="A forest", extra_params={"resolution": "540p"})
@@ -1586,9 +1586,9 @@ def test_magi2_base_stage_only_keeps_reference_size():
         handler.shutdown()
 
 
-def test_magi2_base_nested_video_fields():
+def test_magi2_nested_video_fields():
     engine = FakeAsyncOmni()
-    engine.model_class_name = "Magi2BasePipeline"
+    engine.model_class_name = "Magi2VideoPipeline"
     handler = OmniOpenAIServingVideo.for_diffusion(engine, model_name="MAGI-2")
     nested = VideoParams(width=832, height=624, fps=12.5)
     try:
@@ -2033,7 +2033,7 @@ def test_typed_stage_drives_video_capability_checks():
     assert not cosmos_handler.supports_timeline_guides
 
 
-@pytest.mark.parametrize("model_class", ["MiniMaxH3Pipeline", "Magi2BasePipeline"])
+@pytest.mark.parametrize("model_class", ["MiniMaxH3Pipeline", "Magi2VideoPipeline"])
 @pytest.mark.parametrize("endpoint", ["/v1/videos", "/v1/videos/sync"])
 def test_latent_edit_uploads_reach_generation_and_are_cleaned(
     model_class, endpoint, test_client, mocker: MockerFixture
@@ -2047,7 +2047,7 @@ def test_latent_edit_uploads_reach_generation_and_are_cleaned(
     video_mask: object = [[[0.0, 1.0], [0.5, 1.0]]]
     audio_mask = [0.0, 0.25, 1.0]
     data = {"prompt": "Replace only the masked regions."}
-    if model_class == "Magi2BasePipeline":
+    if model_class == "Magi2VideoPipeline":
         video_mask = {"noise": video_mask, "alpha": [[0, 1], [1, 0]]}
         data["extra_params"] = '{"edit_region":[384,64,416,560],"edit_feather_px":4}'
 
@@ -2073,7 +2073,7 @@ def test_latent_edit_uploads_reach_generation_and_are_cleaned(
     }
     assert multi_modal_data["video_noise_mask"] == video_mask
     assert multi_modal_data["audio_noise_mask"] == audio_mask
-    if model_class == "Magi2BasePipeline":
+    if model_class == "Magi2VideoPipeline":
         extra = engine.captured_sampling_params_list[0].extra_args
         assert extra["edit_region"] == [384, 64, 416, 560] and extra["edit_feather_px"] == 4
     _wait_until(

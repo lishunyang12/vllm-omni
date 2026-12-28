@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
 
-"""MUSA-only offline E4M3 block-128 support for MAGI-2 Base."""
+"""MUSA-only offline E4M3 block-128 support for MAGI-2."""
 
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ def offline_fp8_block128_enabled(config: object | None) -> bool:
 
 
 def configure_offline_fp8_config(config: object) -> object:
-    """Set the MUSA offline block-128 flags on a MAGI-2 Base configuration."""
+    """Set the MUSA offline block-128 flags on a MAGI-2 configuration."""
     from dataclasses import replace
 
     return replace(

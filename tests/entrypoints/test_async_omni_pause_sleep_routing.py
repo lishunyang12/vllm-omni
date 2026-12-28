@@ -363,8 +363,8 @@ def test_sleep_waits_for_in_flight_generate_admission():
     ("pipeline", "source", "flag"),
     [
         ("MiniMaxH3ImagePipeline", "additional_config", "minimax_h3_retain_resident_cores"),
-        ("Magi2BasePipeline", "custom_pipeline_args", "magi2_dlo_retain_resident"),
-        ("Magi2BasePipeline", "additional_config", "magi2_dlo_retain_resident"),
+        ("Magi2VideoPipeline", "custom_pipeline_args", "magi2_dlo_retain_resident"),
+        ("Magi2VideoPipeline", "additional_config", "magi2_dlo_retain_resident"),
     ],
 )
 def test_retained_core_sleep_rejected_before_admission(level, stage_ids, legacy, pipeline, source, flag):

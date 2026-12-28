@@ -3,7 +3,7 @@
 
 # ruff: noqa: N803 - Triton constexpr parameters use kernel-style capitals.
 
-"""Single-quantization FP8 Ulysses + SageAttention for MAGI-2 Base on MUSA.
+"""Single-quantization FP8 Ulysses + SageAttention for MAGI-2 on MUSA.
 
 The base Sage path exchanges BF16 Q/K/V through Ulysses and quantizes the
 post-exchange tensors.  The Preview implementation instead builds the exact
@@ -31,7 +31,7 @@ from vllm.triton_utils import HAS_TRITON, tl, triton
 
 from vllm_omni.platforms import current_omni_platform
 
-from ...base_policy import deterministic
+from ...execution_policy import deterministic
 
 FP8_BLOCK_SIZE = 128
 FP8_E4M3_MAX = 448.0

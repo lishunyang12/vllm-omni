@@ -309,7 +309,7 @@ Complete examples in the codebase:
 
 | Model | Path | Pattern | Notes |
 | ------- | ------ | --------- | ------- |
-| **MAGI-2** | `vllm_omni/diffusion/models/magi2/modeling_magi2_base.py` | Grouped TP projections | Split packed Q/K/V and gate/up by segment within each modality. Reduce row projections before residual mixing. Text TP uses the separate encoder group. |
+| **MAGI-2** | `vllm_omni/diffusion/models/magi2/modeling.py` | Grouped TP projections | Split packed Q/K/V and gate/up by segment within each modality. Reduce row projections before residual mixing. Text TP uses the separate encoder group. |
 | **Z-Image** | `vllm_omni/diffusion/models/z_image/z_image_transformer.py` | Standard TP | Full implementation with validation |
 | **FLUX** | `vllm_omni/diffusion/models/flux/flux_transformer.py` | Dual-stream | Image + text streams; single-stream blocks use `MergedRowParallelLinear` |
 | **FLUX.2** | `vllm_omni/diffusion/models/flux2/flux2_transformer.py` | Fused parallel block | `MergedColumnParallelLinear` QKV + SwiGLU input, `MergedRowParallelLinear` output |

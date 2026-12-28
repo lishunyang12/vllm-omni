@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM-Omni project
-"""Benchmark MAGI-2 Base visual and reference encoding on eight local GPUs.
+"""Benchmark MAGI-2 visual and reference encoding on eight local GPUs.
 
 Use one manifest from magi2_reference_cases.py for every launch. Compare
 the default serial sizes with explicit parallel degrees on the new branch.
@@ -232,7 +232,7 @@ def main() -> None:
     )
     config = OmniDiffusionConfig(
         model=str(args.model.resolve()),
-        model_class_name="Magi2BasePipeline",
+        model_class_name="Magi2VideoPipeline",
         num_gpus=_RANKS,
         dtype=torch.bfloat16,
         enforce_eager=True,

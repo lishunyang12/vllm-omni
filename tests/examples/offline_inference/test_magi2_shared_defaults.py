@@ -84,7 +84,7 @@ def test_base_cli_sampling_and_mp4_timing(
 ) -> None:
     example = _load_example(f"magi2_{runner}", f"examples/offline_inference/{runner}/{runner}.py")
     output = tmp_path / "video.mp4"
-    args = [runner, "--model", "sand-ai/MAGI-2", "--model-class-name", "Magi2BasePipeline", "--output", str(output)]
+    args = [runner, "--model", "sand-ai/MAGI-2", "--model-class-name", "Magi2VideoPipeline", "--output", str(output)]
     if runner == "image_to_video":
         first = tmp_path / "first.png"
         Image.new("RGB", (48, 32)).save(first)
@@ -126,7 +126,7 @@ def test_base_cli_sampling_and_mp4_timing(
 
 
 def test_base_cli_rejects_conflicting_rates(text_to_video: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    args = ["text_to_video", "--model-class-name", "Magi2BasePipeline", "--fps", "25", "--frame-rate", "12.5"]
+    args = ["text_to_video", "--model-class-name", "Magi2VideoPipeline", "--fps", "25", "--frame-rate", "12.5"]
     monkeypatch.setattr(sys, "argv", args)
     with pytest.raises(ValueError, match="fps"):
         text_to_video.main()

@@ -274,7 +274,7 @@ def validate_diffusion_sleep(
         raise ValueError("minimax_h3_retain_resident_cores is incompatible with sleep mode")
     key = "magi2_dlo_retain_resident"
     if (
-        model_class_name in (None, "Magi2BasePipeline")
+        model_class_name in (None, "Magi2VideoPipeline")
         and (custom_pipeline_args or {}).get(key, additional_config.get(key)) is True
     ):
         raise ValueError("magi2_dlo_retain_resident is incompatible with sleep mode")

@@ -15,7 +15,7 @@ from ...common_layers import ModalityDispatcher
 from .normalization import MultiModalityRMSNorm
 
 if TYPE_CHECKING:
-    from ...modeling_magi2_base import ForwardContext, Magi2BaseAttention, Magi2BaseRMSNorm
+    from ...modeling import ForwardContext, Magi2Attention, Magi2RMSNorm
 
 _MAX_GRID = 65535
 _cann = getattr(getattr(tl, "extra", None), "cann", None) if HAS_TRITON else None
@@ -192,7 +192,7 @@ def _npu_fused_norm_rope_supports_fp32_gamma(heads: int, groups: int, dim: int, 
     return True
 
 
-def npu_fused_norm_rope_supported(attention: "Magi2BaseAttention", qkv: torch.Tensor, rope: torch.Tensor) -> bool:
+def npu_fused_norm_rope_supported(attention: "Magi2Attention", qkv: torch.Tensor, rope: torch.Tensor) -> bool:
     """Check hardware, local tensor layout and the installed MindIE-SD operator contract."""
     if torch.is_grad_enabled() or not is_a5(qkv.device):
         return False
@@ -213,7 +213,7 @@ def npu_fused_norm_rope_supported(attention: "Magi2BaseAttention", qkv: torch.Te
 
 
 def npu_fused_norm_rope(
-    attention: "Magi2BaseAttention", qkv: torch.Tensor, rope: torch.Tensor, ctx: "ForwardContext"
+    attention: "Magi2Attention", qkv: torch.Tensor, rope: torch.Tensor, ctx: "ForwardContext"
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Run MindIE-SD Eagle V2 on sequence-ordered MAGI-2 QKV when supported."""
     from mindiesd.fused_ops import eagle_split_norm_rope_concat_v2
@@ -270,7 +270,7 @@ def npu_fused_norm_rope(
     return torch.cat(q), torch.cat(k), torch.cat(v)
 
 
-def npu_qk_norm_in_sequence_order(x: torch.Tensor, norm: "Magi2BaseRMSNorm", ctx: "ForwardContext") -> torch.Tensor:
+def npu_qk_norm_in_sequence_order(x: torch.Tensor, norm: "Magi2RMSNorm", ctx: "ForwardContext") -> torch.Tensor:
     """Apply NPU RMSNorm with shared gamma or the original gamma for each modality run."""
     weight, sizes = norm.weight, ctx.sizes
     if norm.num_modality > 1 and x.shape[0]:

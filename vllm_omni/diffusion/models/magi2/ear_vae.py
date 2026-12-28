@@ -49,7 +49,7 @@ from vllm.utils.torch_utils import set_default_torch_dtype
 
 from vllm_omni.platforms import current_omni_platform
 
-from . import base_policy
+from . import execution_policy
 
 logger = init_logger(__name__)
 
@@ -239,7 +239,7 @@ class FeedForward(nn.Module):
 
 def _audio_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
     """Match the fixed-length FP16 reduction used by the released audio decoder when available."""
-    if q.is_cuda and current_omni_platform.is_cuda() and base_policy.deterministic():
+    if q.is_cuda and current_omni_platform.is_cuda() and execution_policy.deterministic():
         capability = current_omni_platform.get_device_capability(q.device.index)
         if capability is not None and capability.major >= 8:
             try:

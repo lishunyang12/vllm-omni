@@ -667,7 +667,7 @@ Complete examples in the codebase:
 
 | Model | Path | Pattern | Notes |
 | ------- | ------ | --------- | ------- |
-| **MAGI-2** | `vllm_omni/diffusion/models/magi2/base_parallel.py` | GQA and head-sharded MoE | Compose Ulysses with either Ring or AllGather-KV. Exclude padding and apply the attention sink once across all KV partitions. Expert exchange uses the full SP group. |
+| **MAGI-2** | `vllm_omni/diffusion/models/magi2/attention_parallel.py` | GQA and head-sharded MoE | Compose Ulysses with either Ring or AllGather-KV. Exclude padding and apply the attention sink once across all KV partitions. Expert exchange uses the full SP group. |
 | **LongCat** | `vllm_omni/diffusion/models/longcat_image/longcat_image_transformer.py` | Dual-stream | Text components replicated, image components sharded |
 | **Qwen-Image** | `vllm_omni/diffusion/models/qwen_image/qwen_image_transformer.py` | Dual-stream + preprocessing | auto_pad, separate RoPE |
 | **Wan2.2** | `vllm_omni/diffusion/models/wan2_2/wan2_2_transformer.py` | Dual-Transformer + RoPE | Video transformer |

@@ -206,8 +206,8 @@ _DIFFUSION_MODEL_METADATA: dict[str, DiffusionModelMetadata] = {
     ),
     # The released MAGI-2: a first frame plus ordered image / video / audio
     # references (``ref_N`` in the prompt); MAX_REFERENCE_IMAGES in
-    # magi2/base_references.py, and one more image for the first frame.
-    "Magi2BasePipeline": DiffusionModelMetadata(
+    # magi2/references.py, and one more image for the first frame.
+    "Magi2VideoPipeline": DiffusionModelMetadata(
         supports_multimodal_inputs=True,
         supports_latent_mask_editing=True,
         max_multimodal_image_inputs=51,

@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 _PREVIEW = ("Magi2Pipeline", "get_magi2_post_process_func")
-_BASE = ("Magi2BasePipeline", "get_magi2_base_post_process_func")
+_BASE = ("Magi2VideoPipeline", "get_magi2_video_post_process_func")
 
 __all__ = [*_BASE, *_PREVIEW]
 
@@ -19,7 +19,7 @@ def __getattr__(name: str) -> Any:
 
         return getattr(pipeline_magi2, name)
     if name in _BASE:
-        from . import pipeline_magi2_base
+        from . import pipeline
 
-        return getattr(pipeline_magi2_base, name)
+        return getattr(pipeline, name)
     raise AttributeError(name)
