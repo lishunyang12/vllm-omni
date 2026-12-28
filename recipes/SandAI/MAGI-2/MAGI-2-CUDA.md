@@ -28,6 +28,18 @@ Choose your GPU under **Hardware**, select the format in the table under
 
 ## Start a server
 
+FlashInfer requires CuTe DSL and `--enforce-eager`. Before downloading
+the weights, run this check in the server environment, including inside
+the container if you use Docker. Skip it for native BF16.
+
+```console
+python -c "from inspect import signature; from flashinfer.fused_moe.multi_head_latent_moe import prepare_multi_head_latent_moe_weights as prepare; print('quantization' in signature(prepare).parameters)"
+```
+
+Expect `True`, even for FlashInfer BF16. If the import fails or the result
+is `False`, [install FlashInfer from source](https://docs.flashinfer.ai/installation.html#install-from-source)
+and repeat the check.
+
 [Prepare the checkpoint](README.md#prepare-the-checkpoint) on the host.
 Reserve 955 GiB for the downloads. FlashInfer stages about 108 GiB of BF16
 experts per worker in host RAM before packing (864 GiB across eight workers).
@@ -54,9 +66,6 @@ using a checkout with `Magi2VideoPipeline` and the matching vLLM version.
 ### Start serving
 
 Run the command for your GPU in the [setup table](#recommended-setup).
-The FlashInfer profiles require CuTe DSL, `--enforce-eager` and a build of
-`multi_head_latent_moe` that accepts `quantization` in
-`prepare_multi_head_latent_moe_weights`, including for BF16.
 B300 uses native BF16. Its transformer runs eagerly
 even if you omit the flag.
 
