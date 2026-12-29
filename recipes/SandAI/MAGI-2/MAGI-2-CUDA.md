@@ -2,8 +2,9 @@
 
 ## Recommended setup
 
-Use eight GPUs of the same model on one machine. Select your GPU below
-for the launch command. The server handles one request at a time.
+Use GPUs of the same model on one machine. For [one, two or four GPUs](#one-two-or-four-gpus),
+check the FlashInfer requirements first. For eight GPUs, choose a launch
+command below. The server handles one request at a time.
 
 | GPU | Expert format | Layers kept on each GPU | Peak GPU memory with Dense |
 | --- | --- | --- | ---: |
@@ -23,8 +24,50 @@ Startup can use more memory.
 
 Select `sand-ai/MAGI-2` in [vLLM Recipes](https://recipes.vllm.ai/) or
 [open the local preview](../../README.md#open-the-interactive-recipe).
-Choose your GPU under **Hardware**, select the format in the table under
-**Variant**, then choose **Text**.
+Choose a model under **Hardware**, then select **GPU count**. Keep the
+recommended **Variant** and choose **Text**. Changing the count updates
+the parallel sizes and the number of layers kept on each GPU.
+
+### One, two or four GPUs
+
+These profiles require a build that runs multiple pairs of MoE heads per
+GPU with FlashInfer. If your build requires Ulysses 8, use the eight-GPU
+commands above. Reducing the GPU count increases host memory pressure.
+The full BF16 checkpoint still has to be loaded before packing.
+
+| GPU | Expert format | 1 GPU | 2 GPUs | 4 GPUs |
+| --- | --- | ---: | ---: | ---: |
+| H100 80 GB | FP8 | 0 | 3 | 8 |
+| H200 | FP8 | 4 | 10 | 24 |
+| B200 | NVFP4 | 8 | 20 | 40 |
+| B300 | NVFP4 | 16 | 40 | 40 |
+| RTX PRO 6000 Blackwell Server Edition | NVFP4 | 3 | 8 | 20 |
+
+The numbers are resident layers per GPU for a four-second 720p text
+request. At 40, omit all three layer-offload flags. At 0, keep offload
+enabled and set `--dlo-resident-layers 0`. For longer clips, reduce the
+resident count if you run out of memory.
+
+For example, on four H200 GPUs, [prepare the checkpoint](README.md#prepare-the-checkpoint)
+and install Sol-Attn 0.5.0 and CuTe DSL. Then run the following command.
+
+```console
+VLLM_WORKER_MULTIPROC_METHOD=spawn VLLM_OMNI_DLO_DP_WAVE_TIMEOUT=3600 PYTORCH_ALLOC_CONF=pinned_use_cuda_host_register:True,pinned_num_register_threads:4 \
+  vllm serve /models/MAGI-2 --omni --model-class-name Magi2VideoPipeline \
+  --host 127.0.0.1 --port 8000 \
+  --num-gpus 4 --tensor-parallel-size 1 --text-encoder-tp-size 4 \
+  --ulysses-degree 4 --ulysses-a2a-backend auto \
+  --vae-patch-parallel-size 4 --vae-parallel-mode tile --vae-use-tiling \
+  --dtype bfloat16 --enforce-eager --max-num-seqs 1 \
+  --diffusion-quantization-config '{"moe":"fp8_per_channel"}' \
+  --diffusion-attention-config.per_role.self.backend SOL_ATTN \
+  --enable-distributed-layerwise-offload --dlo-no-use-allgather --dlo-resident-layers 24 \
+  --init-timeout 3200 --stage-init-timeout 2800
+```
+
+For other counts, set `--num-gpus`, `--ulysses-degree`, `--text-encoder-tp-size`
+and `--vae-patch-parallel-size` to the GPU count. Keep tensor parallelism
+at 1. For NVFP4, replace `fp8_per_channel` with `nvfp4_per_token`.
 
 ## Start a server
 
